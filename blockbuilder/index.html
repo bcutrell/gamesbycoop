@@ -1,0 +1,1231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Block builder</title>
+<meta name="claude:search" content="A block building game. Tap a green building plot to stack brick, wood, stone, window, door, roof, lamp, leaf, seats, field, goal, scoreboard, balloon, cake, food and sofa blocks into a building, hold to grow a tower, paint it any color, watch people wave from the windows, spin it round, finish builder jobs, visit a sports stadium with a live match, pick a holiday background, switch to night and crash it all down. Looks like a 3D toy building plot in front of a city skyline with cars driving past. Also: isometric city builder, voxel sandbox.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;700&display=swap">
+<style>
+:root { --yellow: #ffc31f; --ink: #23201a; --orange: #f0562b; }
+* { box-sizing: border-box; min-width: 0; }
+html, body { height: 100%; margin: 0; }
+body { display: flex; flex-direction: column; background: var(--yellow); color: var(--ink);
+       font: 500 16px/1.3 Fredoka, 'Trebuchet MS', sans-serif; overflow: hidden; }
+#stage { position: relative; flex: 1; min-height: 0; }
+canvas#world { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; cursor: pointer; }
+button { font: inherit; color: inherit; min-height: 44px; border: 0; border-radius: 10px; cursor: pointer; }
+button:focus-visible { outline: 3px solid #1267c4; outline-offset: 2px; }
+
+#job { position: absolute; top: 12px; left: 12px; width: min(250px, 58%); padding: 10px 14px 12px;
+       background: #fff; border-radius: 12px; pointer-events: none; }
+#job h2 { margin: 0 0 4px; font-size: 20px; line-height: 1.1; }
+#job ul { margin: 0; padding: 0; list-style: none; }
+#job li { display: flex; justify-content: space-between; gap: 10px; }
+#job li.done { color: #187a35; font-weight: 700; }
+#next { pointer-events: auto; width: 100%; margin-top: 8px; background: var(--orange); color: #1d0a03; font-weight: 700; }
+
+#view { position: absolute; top: 12px; right: 12px; display: grid; gap: 8px; }
+#view button { background: #fff; padding: 0 14px; }
+#message { position: absolute; left: 0; right: 0; bottom: 14px; margin: auto; width: fit-content; max-width: 90%;
+           padding: 8px 16px; background: var(--ink); color: #fff; border-radius: 99px; text-align: center; pointer-events: none; }
+[hidden] { display: none !important; }
+
+/* The home screen */
+#title { position: absolute; top: clamp(14px, 4vh, 40px); left: 0; right: 0; margin: 0; display: none; pointer-events: none;
+         flex-wrap: wrap; justify-content: center; gap: 10px clamp(18px, 4vw, 44px); padding: 0 12px; }
+#title span { display: flex; gap: clamp(3px, .6vw, 7px); }
+#title b { display: grid; place-items: center; width: clamp(38px, 7vw, 74px); aspect-ratio: 1; border-radius: 16%; color: #fff;
+           font-size: clamp(28px, 5.4vw, 58px); line-height: 1; text-shadow: 0 2px 0 rgba(0,0,0,.35); box-shadow: 0 clamp(5px, .9vw, 10px) 0 rgba(0,0,0,.32), inset 0 3px 0 rgba(255,255,255,.35); }
+#menu { display: none; padding: 16px 16px 20px; text-align: center; }
+#start { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-bottom: 14px; }
+#start button { min-height: 60px; padding: 0 30px; background: var(--orange); color: #1d0a03; font-size: 22px; font-weight: 700; }
+#start button + button { background: var(--ink); color: #fff; }
+#all-games { display: inline-block; margin-bottom: 12px; padding: 10px 18px; background: #fff; border-radius: 10px; color: inherit; text-decoration: none; }
+#all-games:focus-visible { outline: 3px solid #1267c4; outline-offset: 2px; }
+#menu p { margin: 0 0 8px; font-weight: 700; }
+#holidays { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+#holidays button { padding: 0 14px; background: #ffdc7a; }
+#holidays button[aria-pressed=true] { background: var(--ink); color: #fff; }
+.menu #title { display: flex; } .menu #menu { display: block; }
+.menu #bar, .menu #job, .menu #view, .menu #message { display: none; }
+.menu canvas#world { pointer-events: none; }
+
+#bar { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px 24px; padding: 10px 12px 12px; }
+#shelves { display: flex; gap: 6px; align-items: center; }
+#shelves button { padding: 0 12px; background: none; box-shadow: inset 0 0 0 2px #0002; }
+#shelves button[aria-pressed=true] { background: #fff; box-shadow: none; }
+#blocks { display: grid; grid-template-columns: repeat(8, 72px); gap: 6px; }
+#blocks button { padding: 4px 0 5px; background: #ffdc7a; font-size: 14px; }
+#blocks canvas { display: block; width: 46px; height: 46px; max-width: 100%; margin: auto; }
+#blocks button.on, #erase.on, #paint.on { background: var(--ink); color: #fff; }
+#tools { display: flex; gap: 6px; align-items: center; }
+#color { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+#paints { display: flex; gap: 5px; }
+#paints button { width: 40px; padding: 0; background: linear-gradient(135deg, #fff 46%, #e5383b 46% 54%, #fff 54%); border: 3px solid #ffdc7a; }
+#paints button[aria-pressed=true] { border-color: var(--ink); box-shadow: 0 0 0 2px var(--ink); }
+#tools button, #paint, #paint-all { padding: 0 14px; background: #ffdc7a; }
+#tools #crash { background: var(--orange); color: #1d0a03; font-weight: 700; }
+button:disabled { opacity: .5; cursor: default; }
+@media (max-width: 640px) { #paints { width: 100%; justify-content: center; gap: 3px; } #paints button { width: 34px; } #blocks { width: 100%; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; min-height: 124px; align-content: start; } #blocks canvas { width: 34px; height: 34px; } #bar { padding-inline: 8px; } }
+</style>
+</head>
+<body class="menu">
+
+<div id="stage">
+  <canvas id="world" aria-label="Building plot. Tap to add a block."></canvas>
+  <h1 id="title" aria-label="Block Builder"></h1>
+  <div id="job">
+    <h2 id="job-name"></h2>
+    <ul id="job-list"></ul>
+    <button id="next" hidden>Next job</button>
+  </div>
+  <div id="view">
+    <button id="home">Menu</button>
+    <button id="go">Stadium</button>
+    <button id="spin">Spin</button>
+    <button id="night">Night</button>
+    <button id="sound">Sound on</button>
+  </div>
+  <div id="message" role="status"></div>
+</div>
+
+<div id="menu">
+  <a id="all-games" href="../index.html">All games</a>
+  <div id="start">
+    <button id="start-build">Start building</button>
+    <button id="start-stadium">Go to the stadium</button>
+  </div>
+  <p>Pick a holiday</p>
+  <div id="holidays" role="group" aria-label="Holiday background"></div>
+</div>
+
+<div id="bar">
+  <div id="shelves" role="group" aria-label="Shelves of blocks"></div>
+  <div id="blocks"></div>
+  <div id="color">
+    <div id="paints" role="group" aria-label="Paint colors"></div>
+    <button id="paint">Paint a block</button>
+    <button id="paint-all">Paint all walls</button>
+  </div>
+  <div id="tools">
+    <button id="erase">Erase</button>
+    <button id="undo">Undo</button>
+    <button id="crash">Crash!</button>
+  </div>
+</div>
+
+<script>
+{
+// ============================================================
+//  THINGS YOU CAN CHANGE!  Change a number or a color, save the
+//  file, then refresh the page to see what happened.
+// ============================================================
+
+const PLOT_SIZE = 11;    // how many blocks wide the green plot is
+const MAX_HEIGHT = 20;   // how tall a building is allowed to be
+const STACK_SPEED = 0.13;  // hold the mouse down: seconds between each new block
+
+// Every block has a name, a color, and a second color for its details.
+const BLOCKS = {
+  brick:  { color: '#d4553a', detail: '#f0b79f' },
+  wood:   { color: '#c98a4b', detail: '#8f5a2a' },
+  stone:  { color: '#a9adb0', detail: '#7f8588' },
+  window: { color: '#f4efe4', detail: '#67b9e8' },
+  door:   { color: '#e9d9b8', detail: '#1f7a6d' },
+  roof:   { color: '#7a3b8f', detail: '#5c2a6e' },
+  lamp:   { color: '#ffd84a', detail: '#fff6c9' },
+  leaf:   { color: '#4fa644', detail: '#357a31' },
+  seats:  { color: '#e5483f', detail: '#a92c2a' },
+  field:  { color: '#3f9f45', detail: '#55b857' },
+  goal:   { color: '#ffffff', detail: '#ffffff' },
+  score:  { color: '#20242c', detail: '#ffd23f' },
+  balloon: { color: '#e5383b', detail: '#ffd23f' },
+  cake:   { color: '#ff9ccb', detail: '#ffffff' },
+  burger: { color: '#e09a45', detail: '#ffe2ae' },
+  pizza:  { color: '#ffcf57', detail: '#d8402f' },
+  icecream: { color: '#ff9ccb', detail: '#fff3d6' },
+  table:  { color: '#e5383b', detail: '#ffffff' },
+  sofa:   { color: '#2f7de1', detail: '#1f5fb8' },
+};
+// The block buttons are sorted onto shelves. A new block needs a spot on one!
+const SHELVES = {
+  'Building':     ['brick', 'wood', 'stone', 'window', 'door', 'roof', 'lamp', 'leaf'],
+  'Stadium':      ['seats', 'field', 'goal', 'score'],
+  'Food and fun': ['burger', 'pizza', 'icecream', 'table', 'sofa', 'balloon', 'cake'],
+};
+
+// Paint colors. Add your own with a name and a color code!
+// (Search "color picker" on the web to find more codes.)
+const PAINTS = {
+  red: '#e5383b', orange: '#ff8c2b', yellow: '#ffd23f', green: '#3fae5a', blue: '#2f7de1',
+  purple: '#8a4fd3', pink: '#ff7fbf', white: '#f7f5ef', black: '#3b3a40',
+};
+
+// The people who live in your building.
+const PEOPLE_AT_HOME = 0.9;    // 0 means nobody is home, 1 means every window has someone
+const SKIN = ['#f6cfa8', '#d99e6b', '#a86d43', '#6f452b'];
+const HAIR = ['#2b1d16', '#6b3d1f', '#d8a13a', '#b5472a', '#8b8b92'];
+const SHIRTS = ['#e5383b', '#3fae5a', '#8a4fd3', '#ff8c2b', '#1f7a6d', '#ff7fbf'];
+
+const SEE_THROUGH = ['roof', 'goal', 'balloon', 'cake', 'burger', 'pizza', 'icecream', 'table', 'sofa'];   // blocks that don't hide what is behind them
+const WALLS = ['brick', 'wood', 'stone'];   // what "Paint all walls" will paint
+
+// Holidays for the background. "falling" is what floats down from the sky:
+// snow, hearts, petals or confetti. "night" means it starts at night time.
+const HOLIDAYS = {
+  none:       { name: 'No holiday' },
+  christmas:  { name: 'Christmas',        falling: 'snow', snowy: true, flying: 'sleigh', left: 'tree', right: 'snowman' },
+  hanukkah:   { name: 'Hanukkah',         falling: 'snow', night: true, left: 'menorah', right: 'dreidel' },
+  newyear:    { name: 'New Year',         falling: 'confetti', fireworks: true, night: true, left: 'clock', right: 'balloons' },
+  valentine:  { name: "Valentine's Day",  falling: 'hearts', sky: ['#ff8fb8', '#ffe1ea'], left: 'balloons', right: 'bigheart' },
+  easter:     { name: 'Easter',           falling: 'petals', sky: ['#8ecbf5', '#fbe6f3'], left: 'eggs', right: 'bunny' },
+  july4:      { name: '4th of July',      fireworks: true, night: true, left: 'flag', right: 'flag' },
+  birthday:   { name: 'Birthday',         falling: 'confetti', left: 'balloons', right: 'cake' },
+  halloween:  { name: 'Halloween',        sky: ['#e2702a', '#ffd48f'], night: true, flying: 'bats', left: 'pumpkin', right: 'ghost' },
+};
+
+// Jobs for the builder. Add your own! You can ask for any block
+// by name, plus "blocks" (how many in total) and "floors" (how tall).
+const JOBS = [
+  { name: 'Build a cabin',      needs: { blocks: 12, door: 1, window: 2, roof: 1 } },
+  { name: 'Build a shop',       needs: { blocks: 30, door: 2, window: 6, lamp: 2 } },
+  { name: 'Build a castle',     needs: { stone: 40, door: 1, roof: 4, floors: 6 } },
+  { name: 'Build a skyscraper', needs: { floors: 12, window: 30, lamp: 4 } },
+  { name: 'Build a stadium',    needs: { field: 15, goal: 2, seats: 20, score: 1 } },
+  { name: 'Birthday party house', needs: { balloon: 8, cake: 1, window: 4, door: 1 } },
+  { name: 'Open a restaurant',  needs: { table: 3, burger: 2, pizza: 2, icecream: 1, sofa: 1, door: 1 } },
+];
+
+// ============================================================
+//  THE GAME'S MEMORY  (these are called variables)
+// ============================================================
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;   // some people switch moving things off
+const get = id => document.getElementById(id);
+const canvas = get('world');
+const SAVE_NAME = 'blockbuilder-save';
+
+let world = {};          // every block, like { "3,4,0": "brick" } or "brick blue"
+let plots = { home: world, stadium: {} };   // you have two places to build
+let at = 'home';         // which place we are in
+let history = [];        // old copies of the world, for Undo
+let picked = 'brick';    // the block we are holding, or 'erase' or 'paint'
+let paint = '';          // the paint color we are using ('' means no paint)
+let turn = 0;            // which way we are looking: 0, 1, 2 or 3
+let night = false;
+let menu = true;         // are we looking at the home screen?
+let holiday = ({ 12: 'christmas', 10: 'halloween' })[new Date().getMonth() + 1] || 'none';   // pick one to match today
+let sound = true;
+let job = 0;
+let pointer = null;      // where the mouse is
+let landing = {};        // blocks that are still dropping into place
+let bits = [];           // flying pieces for Crash and confetti
+let celebrated = -1;     // the last job we threw confetti for
+
+function save() {
+  plots[at] = world;
+  try {
+    localStorage.setItem(SAVE_NAME, JSON.stringify({ world: plots.home, stadium: plots.stadium, at, holiday, plot: PLOT_SIZE, job, night, sound, celebrated }));
+  } catch (e) {}
+}
+function load() {
+  try {
+    const old = JSON.parse(localStorage.getItem(SAVE_NAME));
+    if (!old) return;
+    ({ job, night, sound, celebrated } = old);
+    if (HOLIDAYS[old.holiday]) holiday = old.holiday;
+    // If the plot changed size since last time, slide everything back to the middle.
+    const slide = Math.floor((PLOT_SIZE - (old.plot || 9)) / 2), fits = n => n >= 0 && n < PLOT_SIZE;
+    const move = blocks => Object.fromEntries(Object.entries(blocks || {}).map(([spot, block]) => {
+      const [x, y, z] = spot.split(',').map(Number);
+      return [[x + slide, y + slide, z], block];
+    }).filter(([[x, y]]) => fits(x) && fits(y)));
+    plots = { home: move(old.world), stadium: move(old.stadium) };
+    at = old.at || 'home'; world = plots[at];
+  } catch (e) {}
+}
+
+// ============================================================
+//  WHERE THINGS GO ON THE SCREEN
+//  x and y are along the ground, z is up. The screen is flat,
+//  so we use a trick called "isometric" to make it look 3D.
+// ============================================================
+let width = 0, height = 0, dots = 1, size = 40, centerX = 0, groundY = 0;
+
+function toScreen(x, y, z) {
+  return [centerX + (x - y) * size / 2, groundY + (x + y - PLOT_SIZE) * size / 4 - z * size * 0.58];
+}
+// Spinning the view: change a real spot into the spot we see, and back again.
+function spinSpot(x, y, times) {
+  for (let i = 0; i < times; i++) [x, y] = [PLOT_SIZE - 1 - y, x];
+  return [x, y];
+}
+const toView = (x, y) => spinSpot(x, y, turn);
+const toReal = (x, y) => spinSpot(x, y, (4 - turn) % 4);
+
+function blockAtView(vx, vy, z) {
+  const [x, y] = toReal(vx, vy);
+  return scene()[[x, y, z]];
+}
+// The home screen shows a sample house if you have not built anything yet.
+const scene = () => menu && !Object.keys(world).length ? sample : world;
+const sample = {};
+for (let x = 3; x < 8; x++) for (let y = 3; y < 8; y++) {
+  const edge = x === 3 || x === 7 || y === 3 || y === 7, middle = x === 5 || y === 5;
+  for (let z = 0; z < 4; z++) if (edge) sample[[x, y, z]] = z === 0 && middle ? 'door red' : z % 2 && (x + y) % 2 ? 'window' : z < 1 ? 'stone' : 'brick';
+  sample[[x, y, 4]] = edge ? 'roof blue' : 'wood';
+}
+sample['1,9,0'] = sample['9,1,0'] = sample['9,1,1'] = 'leaf'; sample['9,9,0'] = 'lamp';
+function floors(blocks = world) {
+  return Math.max(0, ...Object.keys(blocks).map(spot => +spot.split(',')[2] + 1));
+}
+
+// ============================================================
+//  DRAWING ONE BLOCK
+// ============================================================
+// A block is saved as words: "brick" or "brick blue". The first word is its type.
+const typeOf = block => block.split(' ')[0];
+const withPaint = (type, color) => color ? type + ' ' + color : type;
+
+// Mix two colors. howMuch goes from 0 (all of the first) to 1 (all of the second).
+function mix(one, two, howMuch) {
+  const part = (c, i) => parseInt(c.slice(i, i + 2), 16);
+  return '#' + [1, 3, 5].map(i => Math.round(part(one, i) * (1 - howMuch) + part(two, i) * howMuch).toString(16).padStart(2, '0')).join('');
+}
+function colorsOf(block) {
+  const [type, paintName] = block.split(' '), plain = BLOCKS[type], color = PAINTS[paintName];
+  if (!color) return plain;
+  if (type === 'door') return { color: plain.color, detail: color };      // paint the door, not the wall
+  if (type === 'window') return { color, detail: plain.detail };          // keep the glass blue
+  if (type === 'brick') return { color, detail: paintName === 'white' ? '#c9c3b6' : mix(color, '#ffffff', .55) };
+  if (type === 'lamp') return { color, detail: mix(color, '#ffffff', .65) };
+  return { color, detail: mix(color, '#000000', .28) };
+}
+
+// Runs "paint" on a tilted 1 by 1 square with corner a and sides a-b and a-c.
+function onFace(ctx, a, b, c, paint) {
+  ctx.save();
+  ctx.transform(b[0] - a[0], b[1] - a[1], c[0] - a[0], c[1] - a[1], a[0], a[1]);
+  paint(ctx);
+  ctx.restore();
+}
+
+// Looks random, but gives the same answer every time for the same number.
+function chance(n) { const v = Math.sin(n * 91.7) * 4375.5; return v - Math.floor(v); }
+
+// One person walks up to their window, waves hello, and walks away again.
+// "who" is a number that decides what they look like and when they come.
+let clock = 0;           // how many seconds the game has been running
+function drawPerson(ctx, who) {
+  if (chance(who) > PEOPLE_AT_HOME) return;
+  const choose = (list, n) => list[Math.floor(chance(who + n) * list.length)];
+  const trip = 9 + chance(who + .1) * 7;                                   // seconds for one visit
+  const step = calm ? .5 : (clock / trip + chance(who + .2)) % 1;          // 0 = start, 1 = end
+  const side = chance(who + .3) > .5 ? 1 : -1;
+  const away = step < .2 ? step / .2 - 1 : step > .8 ? (step - .8) / .2 : 0;
+  const waving = step > .3 && step < .6, bob = away ? Math.abs(Math.sin(clock * 8)) * .02 : 0;
+  const skin = choose(SKIN, .4), hair = choose(HAIR, .5), long = chance(who + .7) > .5;
+  const dot = (color, x, y, w, h) => { ctx.fillStyle = color; ctx.beginPath(); ctx.ellipse(x, y, w, h, 0, 0, 7); ctx.fill(); };
+  ctx.save();
+  ctx.beginPath(); ctx.rect(.19, .19, .62, .62); ctx.clip();               // stay behind the glass
+  ctx.translate(.5 + away * side * .55, .02 - bob);
+  const shirt = choose(SHIRTS, .6);
+  if (long) dot(hair, 0, .5, .14, .17);
+  dot(shirt, 0, .86, .2, .22);
+  dot(skin, 0, .48, .105, .13);
+  ctx.fillStyle = hair; ctx.beginPath(); ctx.ellipse(0, .44, .12, .115, 0, Math.PI, 0); ctx.fill();
+  dot('#201a18', -.04, .48, .014, .018); dot('#201a18', .04, .48, .014, .018);
+  ctx.strokeStyle = '#201a18'; ctx.lineWidth = .014; ctx.beginPath(); ctx.arc(0, .52, .04, .3, 2.8); ctx.stroke();
+  if (waving || (calm && step === .5)) {
+    const wave = calm ? 0 : Math.sin(clock * 9) * .04;
+    ctx.strokeStyle = shirt; ctx.lineWidth = .07; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(.13, .74); ctx.lineTo(.21 + wave / 2, .58); ctx.stroke();
+    dot(skin, .22 + wave, .49, .045, .055);
+  }
+  ctx.restore();
+}
+
+function paintSide(ctx, block, lit, who) {
+  const type = typeOf(block), { color, detail } = colorsOf(block);
+  const box = (c, x, y, w, h) => { ctx.fillStyle = c; ctx.fillRect(x, y, w, h); };
+  box(color, -.01, -.01, 1.02, 1.02);
+  if (type === 'brick') {
+    for (let row = 0; row < 4; row++) {
+      box(detail, 0, row / 4, 1, .035);
+      for (const x of row % 2 ? [.25, .75] : [0, .5]) box(detail, x, row / 4, .03, .25);
+    }
+  }
+  if (type === 'wood') for (const y of [0, .25, .5, .75]) box(detail, 0, y, 1, .04);
+  if (type === 'stone') {
+    box(detail, 0, .48, 1, .04); box(detail, 0, 0, 1, .03);
+    box(detail, .6, 0, .035, .5); box(detail, .28, .5, .035, .5);
+  }
+  if (type === 'window') {
+    box('#8a6a48', .13, .13, .74, .74);
+    box(lit ? '#ffd65c' : detail, .19, .19, .62, .62);
+    if (!lit) { box('#a8dcf6', .19, .19, .62, .2); }
+    if (who) drawPerson(ctx, who); else box('#8a6a48', .47, .19, .06, .62);
+    box('#fff', .09, .85, .82, .07);
+  }
+  if (type === 'door') {
+    box('#6b4a2c', .2, .1, .6, .9);
+    box(detail, .26, .16, .48, .84);
+    box('#ffffff33', .32, .24, .36, .26);
+    box('#ffd84a', .62, .58, .07, .07);
+  }
+  if (type === 'lamp') box(detail, .14, .14, .72, .72);
+  if (type === 'seats') for (const y of [.12, .55]) { box(detail, 0, y, 1, .1); box(detail, .47, y, .06, .33); }
+  if (type === 'field') { box('#8a5a34', 0, .22, 1, .8); box('#6f4526', 0, .6, 1, .06); }
+  if (type === 'score') {
+    box('#4a5060', .06, .1, .88, .8); box('#0d1016', .1, .14, .8, .72);
+    ctx.fillStyle = detail; ctx.textAlign = 'center';
+    ctx.save(); ctx.translate(.5, .67); ctx.scale(.05, .05); ctx.font = '700 9px Fredoka, sans-serif';
+    ctx.fillText(match.score.join('-'), 0, 0, 15); ctx.restore();
+  }
+  if (type === 'leaf') {
+    for (const [x, y] of [[.1, .15], [.5, .08], [.75, .4], [.25, .5], [.6, .7], [.08, .8]]) box(detail, x, y, .16, .12);
+  }
+}
+
+// These things are drawn standing on the point (0, 0). A block is 100 wide.
+const PROPS = {
+  balloon: (c, tint, color, detail, isDark, block, time) => drawBalloons(c, tint, block, time),
+  cake: (c, tint, color, detail, isDark) => drawCake(c, tint, color, detail, isDark),
+  burger(c, tint, bun, seeds) {
+    dot(c, tint('#e6e9ef'), 0, -1, 44, 20);
+    const layer = (color, y, r, tall) => { c.fillStyle = tint(color); c.beginPath(); c.ellipse(0, y, r, r * .42, 0, 0, Math.PI); c.lineTo(-r, y - tall); c.ellipse(0, y - tall, r, r * .42, 0, Math.PI, 0); c.fill(); };
+    layer(mix(bun, '#000000', .12), -5, 32, 9); layer('#5fbf4a', -14, 36, 4); layer('#d8402f', -18, 33, 4);
+    layer('#6b3a22', -22, 34, 9); layer('#ffc93c', -31, 35, 3);
+    shape(c, tint('#ffc93c'), [-20, -21], [2, -17], [-8, -8]);
+    c.fillStyle = tint(bun); c.beginPath(); c.ellipse(0, -34, 34, 14, 0, 0, Math.PI); c.ellipse(0, -34, 34, 34, 0, Math.PI, 0); c.fill();
+    dot(c, 'rgba(255,255,255,.22)', -12, -54, 10, 6);
+    for (const [x, y] of [[-20, -44], [-4, -58], [12, -55], [22, -42], [4, -43], [-9, -36]]) dot(c, tint(seeds), x, y, 2.8, 1.8);
+  },
+  pizza(c, tint, cheese, pepperoni) {
+    const slice = (color, r, y) => { c.fillStyle = tint(color); c.beginPath(); c.moveTo(0, y); c.ellipse(0, y, r, r * .5, 0, .35, Math.PI * 2 - .35); c.fill(); };
+    dot(c, tint('#8f5a2a'), 0, 0, 46, 23); dot(c, tint('#b97c43'), 0, -3, 46, 23);
+    slice('#b5712d', 41, -5); slice('#dd9a48', 41, -9); slice('#c93a28', 35, -10); slice(cheese, 33, -11);
+    for (const [x, y] of [[-20, -14], [-6, -21], [12, -20], [-10, -5], [8, -1], [-25, -8], [2, -12]]) { dot(c, tint(mix(pepperoni, '#000000', .25)), x, y + 1, 5.4, 2.9); dot(c, tint(pepperoni), x, y, 5.2, 2.7); }
+    for (const [x, y] of [[-14, -10], [4, -6], [3, -18], [-16, -20], [15, -14]]) dot(c, tint('#3f9f45'), x, y, 2.4, 1.3);
+  },
+  icecream(c, tint, scoop, vanilla) {
+    dot(c, tint('#cfd4dc'), 0, 0, 20, 9); rect(c, tint('#e6e9ef'), -13, -16, 26, 16, 3);
+    shape(c, tint('#d9984a'), [-18, -40], [18, -40], [0, -4]);
+    c.strokeStyle = tint('#b5752f'); c.lineWidth = 1.6; c.beginPath();
+    for (const k of [-10, 0, 10]) { c.moveTo(k - 6, -40); c.lineTo(k * .4 + 5, -18); c.moveTo(k + 6, -40); c.lineTo(k * .4 - 5, -18); } c.stroke();
+    dot(c, tint('#8a5636'), -10, -47, 14); dot(c, tint(vanilla), 11, -47, 14); dot(c, tint(scoop), 0, -65, 15);
+    dot(c, 'rgba(255,255,255,.35)', -5, -71, 4.5, 3); dot(c, tint('#d8202f'), 1, -82, 4.6);
+    for (const [x, y, k] of [[-7, -62, '#ffd23f'], [6, -68, '#4aa8ff'], [3, -58, '#3fae5a'], [-4, -73, '#ffffff'], [9, -61, '#ffd23f']]) dot(c, tint(k), x, y, 1.8);
+  },
+  table(c, tint, cloth, trim) {
+    dot(c, tint('#5b3a20'), 0, 0, 20, 9); rect(c, tint('#7a4a28'), -4, -44, 8, 44);
+    c.fillStyle = tint(mix(cloth, '#000000', .2)); c.beginPath(); c.ellipse(0, -56, 45, 22, 0, Math.PI, 0); c.lineTo(45, -46);
+    for (let i = 0; i < 6; i++) { const a = i * Math.PI / 6, b = a + Math.PI / 12; c.quadraticCurveTo(Math.cos(b) * 48, -36 + Math.sin(b) * 26, Math.cos(a + Math.PI / 6) * 45, -46 + Math.sin(a + Math.PI / 6) * 22); }
+    c.fill(); dot(c, tint(trim), 0, -57, 45, 22); dot(c, tint(cloth), 0, -57, 41, 19.5);
+  },
+};
+function drawBalloons(c, tint, block, time) {
+  const { color } = colorsOf(block), painted = block !== 'balloon';
+  const three = painted ? [color, mix(color, '#ffffff', .3), mix(color, '#000000', .15)] : [PAINTS.blue, PAINTS.yellow, PAINTS.red];
+  [[-23, -60], [23, -58], [0, -78]].forEach(([x, y], i) => {
+    const sway = Math.sin(time * 1.4 + i * 2) * 4, up = Math.sin(time * 1.9 + i) * 2;
+    c.strokeStyle = tint('#f4f1ea'); c.lineWidth = 2; c.beginPath(); c.moveTo(0, 0); c.quadraticCurveTo(x * .2, -26, x + sway, y + 20 + up); c.stroke();
+    shape(c, tint(three[i]), [x + sway - 5, y + 27 + up], [x + sway + 5, y + 27 + up], [x + sway, y + 18 + up]);
+    dot(c, tint(three[i]), x + sway, y + up, 20, 23); dot(c, 'rgba(255,255,255,.55)', x + sway - 8, y - 9 + up, 4, 7);
+  });
+  dot(c, tint('#6b4a2c'), 0, 0, 9, 5);
+}
+function drawCake(c, tint, icing, dots, isDark) {
+  dot(c, tint('#dfe3ea'), 0, 0, 44, 20);
+  for (const [r, y, tall] of [[36, -4, 26], [22, -30, 20]]) {
+    dot(c, tint('#f3d9a4'), 0, y, r, r * .45); c.fillStyle = tint('#f3d9a4'); c.fillRect(-r, y - tall, r * 2, tall);
+    c.fillStyle = tint(icing); c.fillRect(-r, y - tall, r * 2, tall * .4);
+    for (let i = -2; i <= 2; i++) dot(c, tint(icing), i * r * .4, y - tall * .55 + Math.sqrt(1 - i * i * .16) * r * .4, r * .22, tall * .24);
+    dot(c, tint(mix(icing, '#ffffff', .3)), 0, y - tall, r, r * .45);
+  }
+  for (let i = -2; i <= 2; i++) dot(c, tint(dots), i * 13, -9 + (4 - i * i) * 2.2, 2.6);
+  for (const [x, y] of [[-11, -51], [0, -47], [11, -51]]) {
+    c.fillStyle = tint('#4aa8ff'); c.fillRect(x - 2, y - 14, 4, 15); dot(c, '#ff9d2e', x, y - 19, 3.5, 6); dot(c, '#fff0a8', x, y - 17.5, 1.7, 3);
+  }
+  if (isDark) dot(c, 'rgba(255,214,120,.16)', 0, -62, 34, 26);
+}
+
+// "corner" turns (x, y, z) into a place on the screen.
+function drawBlock(ctx, block, corner, x, y, z, isDark, show = { top: 1, left: 1, right: 1 }, who = 0) {
+  const type = typeOf(block), { color, detail } = colorsOf(block);
+  const A = corner(x, y + 1, z + 1), B = corner(x + 1, y + 1, z + 1), C = corner(x + 1, y, z + 1), D = corner(x, y, z + 1);
+  const a = corner(x, y + 1, z), b = corner(x + 1, y + 1, z), c = corner(x + 1, y, z);
+  const glows = isDark && (type === 'window' || type === 'lamp' || type === 'score');
+  const shade = strength => ctx => {
+    ctx.fillStyle = `rgba(16,20,52,${glows ? strength / 2 : strength + (isDark ? .42 : 0)})`;
+    ctx.fillRect(-.01, -.01, 1.02, 1.02);
+  };
+  if (type === 'roof') {
+    const tip = corner(x + .5, y + .5, z + .95);
+    const triangle = (p, q, fill) => {
+      for (const f of isDark ? [fill, 'rgba(16,20,52,.45)'] : [fill]) {
+        ctx.fillStyle = f; ctx.beginPath(); ctx.moveTo(...p); ctx.lineTo(...q); ctx.lineTo(...tip); ctx.fill();
+      }
+    };
+    triangle(a, b, color);
+    triangle(b, c, detail);
+    return;
+  }
+  if (type === 'sofa') {
+    const part = (x0, y0, x1, y1, low, high, c) => {              // a small box inside this block
+      const at = (px, py, pz) => corner(x + px, y + py, z + pz), t = k => isDark ? mix(k, '#101434', .42) : k;
+      shape(ctx, t(mix(c, '#000000', .06)), at(x0, y1, high), at(x1, y1, high), at(x1, y1, low), at(x0, y1, low));
+      shape(ctx, t(mix(c, '#000000', .28)), at(x1, y1, high), at(x1, y0, high), at(x1, y0, low), at(x1, y1, low));
+      shape(ctx, t(mix(c, '#ffffff', .22)), at(x0, y0, high), at(x1, y0, high), at(x1, y1, high), at(x0, y1, high));
+    };
+    part(.06, .1, .94, .32, 0, .92, color);  part(.06, .3, .22, .92, 0, .6, color);
+    part(.22, .32, .78, .9, 0, .3, detail);  part(.22, .32, .78, .92, .3, .42, color);
+    if (who && chance(who) < PEOPLE_AT_HOME) {                      // somebody is sitting down
+      const [sx, sy] = corner(x + .52, y + .8, z + .3), n = Math.floor(chance(who + .5) * 60);
+      drawMini(sx, sy, (C[0] - A[0]) * 1.35, SHIRTS[n % 6], SKIN[n % 4], HAIR[n % 5], false);
+    }
+    part(.78, .3, .94, .92, 0, .6, color);
+    return;
+  }
+  if (PROPS[type]) {
+    ctx.save(); ctx.translate(...corner(x + .5, y + .5, z)); ctx.scale((C[0] - A[0]) / 100, (C[0] - A[0]) / 100);
+    const tint = c => isDark ? mix(c, '#101434', .3) : c;
+    PROPS[type](ctx, tint, color, detail, isDark, block, calm ? 0 : clock + x * 1.7 + y * 2.3 + z);
+    ctx.restore();
+    return;
+  }
+  if (type === 'goal') {                          // white posts with a net you can see through
+    const line = (thick, see, ...points) => {
+      ctx.strokeStyle = `rgba(255,255,255,${see})`; ctx.lineWidth = thick * (C[0] - A[0]) / 2; ctx.lineJoin = 'round';
+      ctx.beginPath(); points.forEach(p => ctx.lineTo(...p)); ctx.stroke();
+    };
+    const d = corner(x, y, z);
+    for (let i = 1; i < 5; i++) {
+      const n = i / 5;
+      line(.02, .75, corner(x, y + 1, z + n), corner(x, y, z + n), corner(x + 1, y, z + n));
+      line(.02, .75, corner(x, y + n, z), corner(x, y + n, z + 1), corner(x + 1, y + n, z + 1));
+      line(.02, .75, corner(x + n, y, z), corner(x + n, y, z + 1), corner(x + n, y + 1, z + 1));
+    }
+    line(.05, 1, d, D);
+    line(.09, 1, a, A, B, b); line(.09, 1, B, C, c); line(.09, 1, A, D, C);
+    return;
+  }
+  if (show.top) onFace(ctx, D, C, A, ctx => {
+    ctx.fillStyle = color; ctx.fillRect(-.01, -.01, 1.02, 1.02);
+    if (type === 'field') { ctx.fillStyle = detail; ctx.fillRect(-.01, -.01, .51, 1.02); if (isDark) shade(0)(ctx); return; }
+    if (!isDark) { ctx.fillStyle = 'rgba(255,255,255,.28)'; ctx.fillRect(-.01, -.01, 1.02, 1.02); }
+    else shade(0)(ctx);
+    ctx.strokeStyle = 'rgba(0,0,0,.16)'; ctx.lineWidth = .03; ctx.strokeRect(0, 0, 1, 1);
+  });
+  if (show.left) onFace(ctx, A, B, a, ctx => { paintSide(ctx, block, isDark, who); shade(.04)(ctx); });
+  if (show.right) onFace(ctx, B, C, b, ctx => { paintSide(ctx, block, isDark, who && who + 500); shade(.24)(ctx); });
+}
+
+// ============================================================
+//  THE STADIUM: fans, players and the match
+// ============================================================
+// One little person, standing with their feet at (sx, sy) on the screen.
+const nightColors = {};
+const dim = color => night ? nightColors[color] ||= mix(color, '#101434', at === 'stadium' ? .2 : .4) : color;
+function drawMini(sx, sy, big, shirt, skin, hair, armsUp, running) {
+  const box = (color, x, y, w, h) => { ctx.fillStyle = dim(color); ctx.fillRect(sx + x * big, sy + y * big, w * big, h * big); };
+  const kick = running ? Math.sin(clock * 14 + sx) * .05 : 0;
+  box('#2b2f3a', -.075 + kick, -.14, .06, .14); box('#2b2f3a', .015 - kick, -.14, .06, .14);
+  box(shirt, -.1, -.31, .2, .19);
+  box(skin, -.145, armsUp ? -.42 : -.3, .045, .14); box(skin, .1, armsUp ? -.42 : -.3, .045, .14);
+  box(skin, -.075, -.46, .15, .15); box(hair, -.085, -.49, .17, .06);
+}
+// Four fans on every seats block. They do "the wave", and jump when there is a goal.
+let cheerUntil = 0;
+function drawFans(x, y, z, id, shirt) {
+  let n = 0;
+  for (const [fx, fy] of [[.27, .27], [.73, .27], [.27, .73], [.73, .73]]) {
+    const who = id * 4 + n++, r = chance(who);
+    if (r > PEOPLE_AT_HOME) continue;
+    const happy = clock < cheerUntil, wave = Math.sin(clock * 1.6 - (x - y) * .45) > .82;
+    const jump = calm ? 0 : happy ? Math.abs(Math.sin(clock * 9 + r * 9)) * .2 : wave ? .09 : 0;
+    const [sx, sy] = toScreen(x + fx, y + fy, z + 1 + jump);
+    drawMini(sx, sy, size, r > .3 ? shirt : SHIRTS[who % SHIRTS.length], SKIN[who % 4], HAIR[(who * 7) % 5], happy || wave);
+  }
+}
+
+// The match starts by itself when two goals stand at the same height.
+let pitch = null;        // where the two goals are
+let match = { score: [0, 0], kick: 0, from: [.5, 0], to: [.5, 0], start: 0, scoring: -1 };
+function findPitch() {
+  const goals = Object.keys(world).filter(spot => typeOf(world[spot]) === 'goal').map(spot => spot.split(',').map(Number));
+  let best = null, far = 1.5;
+  for (const a of goals) for (const b of goals) {
+    const d = Math.hypot(a[0] - b[0], a[1] - b[1]);
+    if (a[2] === b[2] && d > far) { best = { a, b, z: a[2] }; far = d; }
+  }
+  pitch = best;
+}
+const KICK_TIME = 1.1;   // seconds for one kick
+function playMatch() {
+  if (!pitch || calm) return;
+  if (clock - match.start < KICK_TIME) return;
+  match.from = match.to; match.start = clock; match.kick++;
+  if (match.scoring >= 0) {                                    // the ball just went in!
+    match.score[match.scoring]++;
+    const [x, y, z] = match.scoring ? pitch.a : pitch.b;
+    throwBits([...toView(x, y), z], match.scoring ? '#2f7de1' : '#e5383b', 14, .13);
+    if (!menu) [523, 659, 784].forEach((note, i) => setTimeout(() => beep(note, .2), i * 90));
+    cheerUntil = clock + 3; match.scoring = -1; match.to = [.5, 0]; showJob();
+  } else if (match.kick % 8 === 7) {                           // take a shot
+    match.scoring = Math.random() > .5 ? 1 : 0; match.to = [match.scoring ? 0 : 1, 0];
+  } else match.to = [.2 + Math.random() * .6, (Math.random() - .5) * 3.4];   // pass it around
+}
+// Turns "how far along the field, how far to the side" into a spot in our view.
+function onPitch(along, side) {
+  const { a, b } = pitch, dx = b[0] - a[0], dy = b[1] - a[1], long = Math.hypot(dx, dy);
+  let x = a[0] + .5 + dx * along - dy / long * side, y = a[1] + .5 + dy * along + dx / long * side;
+  for (let i = 0; i < turn; i++) [x, y] = [PLOT_SIZE - y, x];
+  return [x, y];
+}
+function matchPieces() {
+  if (!pitch) return [];
+  const t = calm ? 0 : Math.min(1, (clock - match.start) / KICK_TIME), pieces = [];
+  const ball = [0, 1].map(i => match.from[i] + (match.to[i] - match.from[i]) * t);
+  // Players stay near their own spot, but lean toward the ball.
+  [[.06, 0], [.28, -1.5], [.36, 1.4], [.94, 0], [.72, 1.5], [.64, -1.4]].forEach(([along, side], i) => {
+    const pull = i % 3 ? .5 : .08, [x, y] = onPitch(along + (ball[0] - along) * pull, side + (ball[1] - side) * pull);
+    pieces.push({ x, y, draw: () => { const [sx, sy] = toScreen(x, y, pitch.z); drawMini(sx, sy, size * 1.25, i < 3 ? '#e5383b' : '#2f7de1', SKIN[i % 4], HAIR[i % 5], false, !calm); } });
+  });
+  const [x, y] = onPitch(...ball);
+  pieces.push({ x, y, draw: () => {
+    const [sx, sy] = toScreen(x, y, pitch.z), up = Math.sin(t * Math.PI) * size * .3, r = size * .09;
+    circle(sx, sy, r * .9, 'rgba(0,0,0,.25)'); circle(sx, sy - r - up, r, '#ffffff'); circle(sx, sy - r - up, r * .4, '#23201a');
+  } });
+  return pieces.sort((p, q) => p.x + p.y - q.x - q.y);
+}
+
+// The stadium that is waiting for you. x and y go from 0 to 10.
+function buildStadium() {
+  const made = {}, last = 10;
+  const stand = (x, y, tall) => {
+    for (let z = 0; z < tall - 1; z++) made[[x, y, z]] = 'stone';
+    made[[x, y, tall - 1]] = x < 5 ? 'seats red' : x > 5 ? 'seats blue' : 'seats white';
+  };
+  for (let x = 0; x <= last; x++) for (let y = 0; y <= last; y++) {
+    if (x >= 2 && x <= 8 && y >= 3 && y <= 7) made[[x, y, 0]] = 'field';
+    else stand(x, y, Math.max(1, y < 3 ? 5 - y : 0, x < 2 ? 4 - x : 0));
+  }
+  for (const [x, y] of [[0, 0], [last, 0], [0, last]]) {          // floodlights
+    for (let z = 0; z < 7; z++) made[[x, y, z]] = 'stone';
+    made[[x, y, 7]] = 'lamp white';
+  }
+  for (const x of [4, 5, 6]) made[[x, 0, 5]] = x === 5 ? 'score' : 'stone black';
+  made[[0, 5, 4]] = 'score';
+  made[[2, 5, 1]] = 'goal'; made[[8, 5, 1]] = 'goal';
+  return made;
+}
+function visit(place) {
+  save(); at = place; world = plots[at];
+  if (at === 'stadium' && !Object.keys(world).length) world = buildStadium();
+  history = []; landing = {}; bits = []; match.score = [0, 0]; match.scoring = -1;
+  changed(); showSwitches(); beep(400, .15);
+  say(at === 'stadium' ? 'Welcome to the stadium! You can build here too.' : 'Back at your building!');
+}
+
+// ============================================================
+//  FINDING WHAT THE MOUSE IS POINTING AT
+// ============================================================
+function inside(px, py, a, b, c) {      // is the point on this tilted square?
+  const ux = b[0] - a[0], uy = b[1] - a[1], vx = c[0] - a[0], vy = c[1] - a[1];
+  const d = ux * vy - uy * vx, dx = px - a[0], dy = py - a[1];
+  const u = (dx * vy - dy * vx) / d, v = (ux * dy - uy * dx) / d;
+  return u >= 0 && u <= 1 && v >= 0 && v <= 1;
+}
+function findTarget(px, py) {
+  const onPlot = (x, y, z) => x >= 0 && y >= 0 && x < PLOT_SIZE && y < PLOT_SIZE && z < MAX_HEIGHT;
+  // Look at the closest blocks first, then the ones behind them.
+  for (let x = PLOT_SIZE - 1; x >= 0; x--) for (let y = PLOT_SIZE - 1; y >= 0; y--) for (let z = MAX_HEIGHT - 1; z >= 0; z--) {
+    if (!blockAtView(x, y, z)) continue;
+    const A = toScreen(x, y + 1, z + 1), B = toScreen(x + 1, y + 1, z + 1), C = toScreen(x + 1, y, z + 1);
+    let add = null;
+    if (inside(px, py, toScreen(x, y, z + 1), C, A)) add = [x, y, z + 1];
+    else if (inside(px, py, A, B, toScreen(x, y + 1, z))) add = [x, y + 1, z];
+    else if (inside(px, py, B, C, toScreen(x + 1, y + 1, z))) add = [x + 1, y, z];
+    if (add) return { block: [x, y, z], add: onPlot(...add) && !blockAtView(...add) ? add : null };
+  }
+  for (let x = 0; x < PLOT_SIZE; x++) for (let y = 0; y < PLOT_SIZE; y++) {
+    if (inside(px, py, toScreen(x, y, 0), toScreen(x + 1, y, 0), toScreen(x, y + 1, 0))) return { block: null, add: [x, y, 0] };
+  }
+  return { block: null, add: null };
+}
+
+// ============================================================
+//  DOING THINGS
+// ============================================================
+let audio = null;
+function beep(note, long = .09, kind = 'triangle') {
+  if (!sound) return;
+  try {
+    audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+    const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime;
+    o.type = kind; o.frequency.setValueAtTime(note, t); o.frequency.exponentialRampToValueAtTime(note / 2, t + long);
+    g.gain.setValueAtTime(.18, t); g.gain.exponentialRampToValueAtTime(.001, t + long);
+    o.connect(g).connect(audio.destination); o.start(); o.stop(t + long);
+  } catch (e) {}
+}
+let messageTimer;
+function say(text, stay) {
+  get('message').textContent = text; get('message').hidden = false;
+  clearTimeout(messageTimer);
+  if (!stay) messageTimer = setTimeout(() => get('message').hidden = true, 3500);
+}
+function remember() { history.push({ ...world }); if (history.length > 200) history.shift(); }
+function changed() { save(); findPitch(); showJob(); get('undo').disabled = !history.length; get('crash').disabled = !Object.keys(world).length; }
+
+function tap(px, py) {
+  const { block, add } = findTarget(px, py);
+  if (picked === 'erase') {
+    if (!block) return;
+    const [x, y] = toReal(block[0], block[1]), spot = [x, y, block[2]];
+    remember(); throwBits(block, colorsOf(world[spot]).color, 6);
+    beep(typeOf(world[spot]) === 'balloon' ? 1200 : 200, .07); delete world[spot];      // balloons go pop!
+  } else if (picked === 'paint') {
+    if (!block) return;
+    const [x, y] = toReal(block[0], block[1]), spot = [x, y, block[2]], fresh = withPaint(typeOf(world[spot]), paint);
+    if (world[spot] === fresh) return;
+    remember(); world[spot] = fresh; throwBits(block, colorsOf(fresh).color, 5, .12); beep(520);
+  } else {
+    if (!add) { if (block) say(block[2] === MAX_HEIGHT - 1 ? 'That is as tall as it goes!' : 'No room there. Try another spot.'); return; }
+    const [x, y] = toReal(add[0], add[1]), spot = [x, y, add[2]];
+    remember(); putBlock(spot);
+    get('message').hidden = true;
+    changed();
+    return spot;
+  }
+  changed();
+}
+function putBlock(spot) {
+  world[spot] = withPaint(picked, paint); landing[spot] = performance.now();
+  beep(280 + spot[2] * 45);                     // higher blocks make higher notes
+}
+// Hold the mouse (or your finger) down and the tower keeps growing: up, up, up!
+let holding = null, stacked = false, startNow = null;
+function startStack(px, py) {
+  stacked = false; startNow = null;
+  clearTimeout(holding);
+  if (!BLOCKS[picked]) return;
+  startNow = () => {
+    clearTimeout(holding); startNow = null; stacked = true;
+    let spot = tap(px, py);
+    const next = () => {
+      if (!spot) return;
+      spot = [spot[0], spot[1], spot[2] + 1];
+      if (spot[2] >= MAX_HEIGHT) return say('That is as tall as it goes!');
+      if (world[spot]) return;
+      putBlock(spot); changed();
+      holding = setTimeout(next, STACK_SPEED * 1000);
+    };
+    holding = setTimeout(next, STACK_SPEED * 1000);
+  };
+  holding = setTimeout(startNow, 350);
+}
+function stopStack() { clearTimeout(holding); startNow = null; }
+function throwBits([x, y, z], color, howMany, big = .2) {
+  if (calm) return;
+  const [sx, sy] = toScreen(x + .5, y + .5, z + .5);
+  for (let i = 0; i < howMany; i++) bits.push({ x: sx, y: sy, color, size: size * big * (.6 + Math.random() * .6),
+    vx: (Math.random() - .5) * size * 9, vy: -Math.random() * size * 9, angle: Math.random() * 6, spin: (Math.random() - .5) * 12 });
+}
+function crash() {
+  remember();
+  for (const spot in world) {
+    const [x, y, z] = spot.split(',').map(Number);
+    throwBits([...toView(x, y), z], colorsOf(world[spot]).color, 2, .5);
+  }
+  world = {}; beep(130, .6, 'sawtooth'); changed(); say('CRASH! Want it back? Press Undo.');
+}
+function paintAll() {
+  const walls = Object.keys(world).filter(spot => WALLS.includes(typeOf(world[spot])));
+  if (!walls.length) return say('Build some brick, wood or stone walls first!');
+  remember();
+  for (const spot of walls) world[spot] = withPaint(typeOf(world[spot]), paint);
+  beep(620, .25); changed(); say(paint ? 'All your walls are ' + paint + '!' : 'All the paint is washed off!');
+}
+function undo() { if (history.length) { world = history.pop(); beep(240); changed(); } }
+function spin(way = 1) { turn = (turn + way + 4) % 4; beep(400, .06); }
+function pick(name) {
+  picked = name;
+  document.querySelectorAll('#blocks button, #erase, #paint').forEach(b => {
+    const on = b.dataset.block === name || b.id === name;
+    b.classList.toggle('on', on); b.setAttribute('aria-pressed', on);
+  });
+}
+
+function pickPaint(name) {
+  paint = name;
+  document.querySelectorAll('#paints button').forEach(b => b.setAttribute('aria-pressed', b.dataset.paint === name));
+  for (const button of get('blocks').children) {       // show the new color on the block buttons
+    const icon = button.firstChild.getContext('2d');
+    icon.clearRect(0, 0, 92, 92);
+    drawBlock(icon, withPaint(button.dataset.block, paint), (x, y, z) => [46 + (x - y) * 40, 47 + (x + y) * 20 - z * 44], 0, 0, 0, false);
+  }
+  if (picked === 'erase') pick('paint');
+}
+
+function showJob() {
+  if (at === 'stadium') {
+    get('job-name').textContent = 'Big match'; get('next').hidden = true;
+    get('job-list').innerHTML = pitch ? `<li><span>Red team</span><span>${match.score[0]}</span></li><li><span>Blue team</span><span>${match.score[1]}</span></li>`
+      : '<li>Put two goals on the field to start a match.</li>';
+    return;
+  }
+  const now = JOBS[job], list = get('job-list');
+  if (!now) {
+    get('job-name').textContent = 'Master builder!'; list.innerHTML = '<li>Now build anything you like.</li>'; get('next').hidden = true; return;
+  }
+  const have = { blocks: Object.keys(world).length, floors: floors() };
+  for (const type of Object.values(world).map(typeOf)) have[type] = (have[type] || 0) + 1;
+  const label = { blocks: 'Blocks', floors: 'Floors tall', icecream: 'Ice cream' };
+  let allDone = true;
+  get('job-name').textContent = now.name;
+  list.innerHTML = Object.entries(now.needs).map(([thing, need]) => {
+    const count = Math.min(have[thing] || 0, need), done = count === need;
+    if (!done) allDone = false;
+    return `<li class="${done ? 'done' : ''}"><span>${label[thing] || thing[0].toUpperCase() + thing.slice(1)}</span><span>${done ? 'Done' : count + ' of ' + need}</span></li>`;
+  }).join('');
+  get('next').hidden = !allDone;
+  if (allDone && celebrated < job) {
+    celebrated = job; save(); say('Job done! Great building!');
+    const middle = PLOT_SIZE / 2;
+    for (const { color } of Object.values(BLOCKS)) throwBits([middle, middle, floors()], color, 12, .22);
+    [330, 440, 660].forEach((note, i) => setTimeout(() => beep(note, .3), i * 130));
+  }
+}
+
+// ============================================================
+//  DRAWING THE WHOLE PICTURE, about 60 times every second
+// ============================================================
+const ctx = canvas.getContext('2d');
+function wantedSize() {
+  const tall = Math.max(4, floors(scene()) + 1);
+  return Math.min(width / (PLOT_SIZE + .8), (height - (menu ? get('title').offsetHeight + 80 : 70)) / (PLOT_SIZE / 2 + tall * .58 + .4));
+}
+function resize() {
+  width = canvas.clientWidth; height = canvas.clientHeight; dots = Math.min(devicePixelRatio || 1, 2);
+  canvas.width = width * dots; canvas.height = height * dots; size = wantedSize(); center();
+}
+function center() { centerX = width / 2; groundY = height - 34 - size * (PLOT_SIZE / 4 + .3); }
+function circle(x, y, r, color) { ctx.fillStyle = color; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); }
+
+function drawSky(time) {
+  const party = HOLIDAYS[holiday];
+  const sky = ctx.createLinearGradient(0, 0, 0, height);
+  const day = party.sky || ['#3fb2ee', '#c9eefb'];
+  sky.addColorStop(0, night ? '#141a4a' : day[0]); sky.addColorStop(1, night ? '#4a3f86' : day[1]);
+  ctx.fillStyle = sky; ctx.fillRect(0, 0, width, height);
+  if (night) for (let i = 0; i < 60; i++) circle((i * 137.5) % width, (i * 71.3) % (height * .6), i % 3 ? 1 : 1.8, '#fff');
+  circle(width * .7, height * .16, 30, night ? '#f3efd8' : '#ffe25c');
+  if (night) circle(width * .7 + 12, height * .16 - 7, 26, '#1f2356');
+  // The clouds drift slowly to the right, then start again.
+  for (const [start, y, s] of [[.1, .3, 1], [.55, .4, .7], [.9, .24, 1.2]]) {
+    const x = (start * width + (calm ? 0 : time / 90)) % (width + 200) - 100, c = night ? '#5a5598' : '#ffffff';
+    for (const [dx, dy, r] of [[-26, 4, 15], [0, -5, 22], [26, 4, 16]]) circle(x + dx * s, height * y + dy * s, r * s, c);
+  }
+  if (party.fireworks) drawFireworks();
+  if (party.flying) drawFlying(party.flying);
+  if (cityLooksLike !== [width, height, night, holiday].join()) paintCity();
+  ctx.drawImage(cityPicture, 0, 0, width, height);
+  drawCars(time);
+  ctx.drawImage(partyPicture, 0, 0, width, height);         // decorations go in front of the cars
+}
+
+// The city never moves, so we paint it once, keep the picture, and reuse it.
+const cityPicture = document.createElement('canvas'), partyPicture = document.createElement('canvas');
+let cityLooksLike = '';
+// Each row of buildings: how far down it stands, how tall and wide the
+// buildings are, and the colors for day and night. Far rows are paler.
+const CITY = [
+  { ground: .66, tall: .42, wide: 54, day: ['#a9d5ea', '#9ccbe3'], dark: ['#343676', '#2e306c'], glass: null },
+  { ground: .68, tall: .30, wide: 66, day: ['#82b4d0', '#8fa9cf', '#79a5c4'], dark: ['#272a60', '#2c2d68'], glass: '#a5cfe4' },
+  { ground: .70, tall: .17, wide: 78, day: ['#e39a72', '#d9b46f', '#c77f77', '#6f9fb0'], dark: ['#1d2150', '#232556'], glass: '#f7e3bd' },
+];
+function paintCity() {
+  cityLooksLike = [width, height, night, holiday].join();
+  const party = HOLIDAYS[holiday];
+  cityPicture.width = width * dots; cityPicture.height = height * dots;
+  const c = cityPicture.getContext('2d');
+  c.scale(dots, dots);
+  const box = (color, x, y, w, h) => { c.fillStyle = color; c.fillRect(x, y, w, h); };
+  CITY.forEach((row, r) => {
+    const ground = height * row.ground, colors = night ? row.dark : row.day;
+    for (let i = 0, x = -20 - r * 17; x < width; i++) {
+      const n = r * 100 + i + 1, w = row.wide * (.7 + chance(n) * .6), h = height * row.tall * (.45 + chance(n + .3) * .55);
+      const color = colors[i % colors.length], top = ground - h, kind = Math.floor(chance(n + .6) * 4);
+      box(color, x, top, w, h + 2);
+      if (kind === 0) box(color, x + w / 2 - 1.5, top - 26, 3, 26);                         // antenna
+      if (kind === 1) box(color, x + w * .2, top - 12, w * .6, 13);                         // step
+      if (kind === 2) { c.beginPath(); c.moveTo(x, top + .5); c.lineTo(x + w / 2, top - 20); c.lineTo(x + w, top + .5); c.fill(); }
+      if (party.snowy) {                                                                    // snow on the roofs
+        c.strokeStyle = night ? '#b9c0e4' : '#ffffff'; c.lineWidth = 6; c.lineJoin = c.lineCap = 'round'; c.beginPath();
+        c.moveTo(x + 2, top); if (kind === 2) c.lineTo(x + w / 2, top - 20); c.lineTo(x + w - 2, top); c.stroke();
+      }
+      if (row.glass) {
+        const across = Math.max(2, Math.floor((w - 8) / 14)), gap = (w - across * 7) / (across + 1);
+        for (let j = 0; j < across; j++) for (let y = top + 12, k = 0; y < ground - 14; y += 17, k++) {
+          const lit = chance(n * 7 + j * 3.1 + k * 5.7) > .5;
+          box(night ? (lit ? '#ffd166' : '#3a3d7c') : row.glass, x + gap + j * (7 + gap), y, 7, 9);
+        }
+      }
+      x += w + (r === 2 ? 5 : 0);
+    }
+  });
+  // Sidewalk, road and the plaza in front
+  const y = height * .70, road = height * .1;
+  box(party.snowy ? (night ? '#8189bd' : '#f4f8fc') : night ? '#3d4170' : '#d5d3cb', 0, y, width, height);
+  box(night ? '#23264a' : '#5d6470', 0, y + 8, width, road);
+  for (let x = 10; x < width; x += 56) box(night ? '#8d8fb0' : '#f3efe2', x, y + 7 + road / 2, 28, 3);
+  c.strokeStyle = night ? '#4a4e80' : '#c2c0b7'; c.lineWidth = 2;
+  for (let x = -width; x < width * 2; x += 90) { c.beginPath(); c.moveTo(width / 2 + (x - width / 2) * .7, y + 8 + road); c.lineTo(x, height); c.stroke(); }
+  // Holiday decorations stand in the two front corners.
+  partyPicture.width = cityPicture.width; partyPicture.height = cityPicture.height;
+  const big = Math.min(width * .2, height * .3) / 100, p = partyPicture.getContext('2d');
+  p.scale(dots, dots);
+  for (const [what, x] of [[party.left, .11], [party.right, .89]]) if (what) {
+    p.save(); p.translate(width * x, height * .965); p.scale(big, big); DECORATIONS[what](p); p.restore();
+  }
+}
+
+// ============================================================
+//  HOLIDAY DECORATIONS
+//  Each one is drawn standing on the point (0, 0), about 100 tall.
+// ============================================================
+function dot(c, color, x, y, w, h = w) { c.fillStyle = color; c.beginPath(); c.ellipse(x, y, w, h, 0, 0, 7); c.fill(); }
+function shape(c, color, ...points) { c.fillStyle = color; c.beginPath(); points.forEach(p => c.lineTo(...p)); c.fill(); }
+function rect(c, color, x, y, w, h, round = 0) { c.fillStyle = color; c.beginPath(); c.roundRect(x, y, w, h, round); c.fill(); }
+function heart(c, color, x, y, big) {
+  c.fillStyle = color; c.beginPath(); c.moveTo(x, y + big);
+  c.bezierCurveTo(x - big * 1.7, y - big * .2, x - big * .8, y - big * 1.3, x, y - big * .4);
+  c.bezierCurveTo(x + big * .8, y - big * 1.3, x + big * 1.7, y - big * .2, x, y + big); c.fill();
+}
+const DECORATIONS = {
+  tree(c) {
+    rect(c, '#7a4a28', -6, -16, 12, 16);
+    for (const [y, w, color] of [[-12, 40, '#1f7a45'], [-38, 32, '#258c50'], [-62, 23, '#2c9d5b']]) shape(c, color, [-w, y], [w, y], [0, y - 42]);
+    [[-24, -18], [2, -22], [25, -17], [-14, -42], [13, -45], [-2, -66], [8, -80]].forEach(([x, y], i) => dot(c, ['#e5383b', '#ffd23f', '#4aa8ff', '#ff7fbf'][i % 4], x, y, 4.2));
+    shape(c, '#ffd23f', ...Array.from({ length: 10 }, (_, i) => { const a = i * Math.PI / 5 - Math.PI / 2, r = i % 2 ? 4 : 10; return [Math.cos(a) * r, -106 + Math.sin(a) * r]; }));
+    for (const [x, w, box, bow] of [[-44, 24, '#e5383b', '#ffffff'], [22, 28, '#2f7de1', '#ffd23f']]) {
+      rect(c, box, x, -20, w, 20, 2); rect(c, bow, x + w / 2 - 2, -20, 4, 20); dot(c, bow, x + w / 2 - 5, -22, 5, 3.5); dot(c, bow, x + w / 2 + 5, -22, 5, 3.5);
+    }
+  },
+  snowman(c) {
+    for (const [y, r] of [[-22, 25], [-56, 18], [-83, 13]]) { dot(c, '#c4d3e6', 0, y, r); dot(c, '#ffffff', -2, y - 1.5, r - 2); }
+    rect(c, '#e5383b', -14, -74, 28, 7, 3); rect(c, '#c22b2f', 5, -70, 7, 20, 3);
+    rect(c, '#23201a', -16, -96, 32, 5, 2); rect(c, '#23201a', -10, -114, 20, 20, 2); rect(c, '#e5383b', -10, -100, 20, 5);
+    dot(c, '#23201a', -5, -86, 1.8); dot(c, '#23201a', 5, -86, 1.8); shape(c, '#ff8c2b', [0, -84], [0, -79], [14, -80]);
+    for (const y of [-60, -51, -28]) dot(c, '#23201a', 0, y, 2);
+    c.strokeStyle = '#6b4226'; c.lineWidth = 3; c.beginPath(); c.moveTo(-16, -60); c.lineTo(-38, -76); c.moveTo(16, -60); c.lineTo(38, -72); c.stroke();
+  },
+  menorah(c) {
+    c.strokeStyle = '#e0ac2b'; c.lineWidth = 5; c.lineCap = 'butt';
+    for (const r of [11, 22, 33, 44]) { c.beginPath(); c.arc(0, -56, r, 0, Math.PI); c.stroke(); }
+    rect(c, '#e0ac2b', -2.5, -66, 5, 62); shape(c, '#c9921a', [-22, 0], [22, 0], [12, -9], [-12, -9]);
+    for (let i = -4; i <= 4; i++) {
+      const top = i ? -56 : -66; rect(c, '#e0ac2b', i * 11 - 4, top - 2, 8, 4, 1); rect(c, i % 2 ? '#bfe0ff' : '#ffffff', i * 11 - 2, top - 20, 4, 18);
+      dot(c, '#ff9d2e', i * 11, top - 26, 3, 6); dot(c, '#fff0a8', i * 11, top - 24.5, 1.5, 3);
+    }
+  },
+  dreidel(c) {
+    c.rotate(.12);
+    rect(c, '#8f5a2a', -4, -96, 8, 26, 3); shape(c, '#2f7de1', [-28, -70], [0, -62], [0, -24], [-28, -32]); shape(c, '#1f5fb8', [28, -70], [0, -62], [0, -24], [28, -32]);
+    shape(c, '#7db4f5', [-28, -70], [0, -78], [28, -70], [0, -62]); shape(c, '#2f7de1', [-28, -32], [0, -24], [0, 0]); shape(c, '#184c96', [28, -32], [0, -24], [0, 0]);
+    c.fillStyle = '#ffffff'; c.font = '700 24px sans-serif'; c.textAlign = 'center'; c.fillText('\u05E0', -14, -40); c.fillText('\u05D2', 14, -40);
+  },
+  clock(c) {
+    rect(c, '#3b3a40', -5, -56, 10, 56); rect(c, '#3b3a40', -18, -6, 36, 6, 2);
+    dot(c, '#e0ac2b', 0, -82, 32); dot(c, '#ffffff', 0, -82, 27);
+    for (let i = 0; i < 12; i++) dot(c, '#23201a', Math.sin(i * Math.PI / 6) * 22, -82 - Math.cos(i * Math.PI / 6) * 22, 1.8);
+    c.strokeStyle = '#23201a'; c.lineCap = 'round'; c.lineWidth = 4; c.beginPath(); c.moveTo(0, -82); c.lineTo(-3, -96); c.stroke();
+    c.lineWidth = 2.5; c.beginPath(); c.moveTo(0, -82); c.lineTo(-2, -102); c.stroke();
+  },
+  balloons(c) {
+    const colors = holiday === 'valentine' ? ['#e5383b', '#ff5f9e', '#ffffff'] : ['#ffd23f', '#e5383b', '#2f7de1'];
+    [[-20, -84], [20, -78], [0, -102]].forEach(([x, y], i) => {
+      c.strokeStyle = '#8d8a94'; c.lineWidth = 1.5; c.beginPath(); c.moveTo(0, -8); c.quadraticCurveTo(x * .2, -40, x, y); c.stroke();
+      if (holiday === 'valentine') heart(c, colors[i], x, y, 16); else { dot(c, colors[i], x, y, 16, 19); dot(c, 'rgba(255,255,255,.5)', x - 6, y - 7, 3.5, 5.5); }
+    });
+    rect(c, '#8a4fd3', -11, -16, 22, 16, 2); rect(c, '#ffd23f', -2, -16, 4, 16);
+  },
+  bigheart(c) {
+    rect(c, '#b83260', -26, -12, 52, 12, 3); heart(c, '#b81f3c', 3, -50, 38); heart(c, '#f0385f', 0, -52, 38);
+    c.fillStyle = '#ffffff'; c.font = '700 20px Fredoka, sans-serif'; c.textAlign = 'center'; c.fillText('LOVE', 0, -46);
+  },
+  eggs(c) {
+    for (const [x, big, color, stripe] of [[-26, .8, '#7cc8f2', '#ffffff'], [27, .75, '#ffd23f', '#f0562b'], [0, 1.1, '#ff8fc4', '#8a4fd3']]) {
+      c.save(); c.translate(x, 0); c.scale(big, big); c.beginPath(); c.ellipse(0, -30, 23, 31, 0, 0, 7); c.clip();
+      rect(c, color, -30, -70, 60, 80); rect(c, stripe, -30, -40, 60, 7); rect(c, stripe, -30, -20, 60, 7);
+      for (let i = -2; i <= 2; i++) dot(c, stripe, i * 10, -26.5, 2.8); dot(c, 'rgba(255,255,255,.4)', -9, -48, 4, 7); c.restore();
+    }
+  },
+  bunny(c) {
+    for (const x of [-9, 9]) { dot(c, '#ffffff', x, -100, 7, 22); dot(c, '#ffb3d1', x, -99, 3.5, 16); }
+    dot(c, '#f1ecf5', 0, -26, 25, 27); dot(c, '#ffffff', 0, -66, 21, 19); dot(c, '#ffffff', -12, -3, 11, 5); dot(c, '#ffffff', 12, -3, 11, 5);
+    dot(c, '#23201a', -7, -69, 2.5, 3.2); dot(c, '#23201a', 7, -69, 2.5, 3.2); dot(c, '#ff7fbf', 0, -62, 3, 2.2); dot(c, '#ffd3e4', -13, -61, 4, 2.5); dot(c, '#ffd3e4', 13, -61, 4, 2.5);
+    shape(c, '#ff8c2b', [-5, -40], [5, -40], [0, -14]); shape(c, '#3fae5a', [-6, -47], [0, -39], [6, -47]);
+  },
+  flag(c) {
+    rect(c, '#c9ccd3', -36, -108, 4, 108, 2); dot(c, '#ffd23f', -34, -110, 4);
+    for (let i = 0; i < 7; i++) rect(c, i % 2 ? '#ffffff' : '#d6293a', -32, -104 + i * 6, 70, 6);
+    rect(c, '#2a4a9c', -32, -104, 30, 24); for (let i = 0; i < 12; i++) dot(c, '#ffffff', -28 + (i % 4) * 7.3, -99.5 + Math.floor(i / 4) * 7.4, 1.6);
+  },
+  pumpkin(c) {
+    for (const [x, big] of [[-24, .75], [14, 1.15]]) {
+      c.save(); c.translate(x, 0); c.scale(big, big);
+      rect(c, '#4d7a2c', -4, -56, 8, 14, 2); for (const [dx, color] of [[-17, '#e06c12'], [17, '#e06c12'], [0, '#f58220']]) dot(c, color, dx, -23, 18, 23);
+      shape(c, '#ffe26b', [-16, -26], [-5, -26], [-10, -37]); shape(c, '#ffe26b', [16, -26], [5, -26], [10, -37]);
+      shape(c, '#ffe26b', [-19, -19], [-10, -15], [-6, -18], [0, -14], [6, -18], [10, -15], [19, -19], [10, -6], [-10, -6]); c.restore();
+    }
+  },
+  cake(c) { c.scale(1.15, 1.15); c.translate(0, -8); drawCake(c, color => color, '#ff9ccb', '#ffffff', false); },
+  ghost(c) {
+    c.fillStyle = '#f7f5ff'; c.beginPath(); c.moveTo(-27, -8); c.lineTo(-27, -66); c.arc(0, -66, 27, Math.PI, 0); c.lineTo(27, -8);
+    for (let i = 0; i < 3; i++) c.quadraticCurveTo(18 - i * 18, -22 + 24 * (i % 2 ? 1 : 0), 9 - i * 18, -8); c.fill();
+    dot(c, '#23201a', -9, -68, 4, 6); dot(c, '#23201a', 9, -68, 4, 6); dot(c, '#23201a', 0, -51, 5, 7); dot(c, '#f7f5ff', -28, -46, 8, 6); dot(c, '#f7f5ff', 28, -46, 8, 6);
+  },
+};
+
+// Things that fly across the sky.
+function drawFlying(what) {
+  const go = calm ? .3 : (clock / 26) % 1;
+  if (what === 'bats') return [[0, .2, 1], [.3, .12, .7], [.55, .3, .85], [.8, .22, .6]].forEach(([start, y, big]) => {
+    const x = ((go + start) % 1) * (width + 120) - 60, flap = calm ? 0 : Math.sin(clock * 10 + start * 9) * 9;
+    ctx.save(); ctx.translate(x, height * y + Math.sin(clock + start * 9) * 14); ctx.scale(big, big);
+    shape(ctx, night ? '#0a0a20' : '#3a1f3f', [0, 4], [-9, 0], [-28, -7 - flap], [-21, 5 - flap / 2], [-11, 7], [0, 13], [11, 7], [21, 5 - flap / 2], [28, -7 - flap], [9, 0]);
+    dot(ctx, night ? '#0a0a20' : '#3a1f3f', 0, 3, 6, 7); dot(ctx, '#ffd23f', -2.2, 1, 1.2); dot(ctx, '#ffd23f', 2.2, 1, 1.2); ctx.restore();
+  });
+  ctx.save(); ctx.translate(go * (width + 300) - 200, height * .2 + Math.sin(clock * .9) * 10); ctx.scale(.9, .9);
+  ctx.strokeStyle = '#ffd23f'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(24, -6); ctx.lineTo(130, -10); ctx.stroke();
+  for (let i = 0; i < 3; i++) {                                                  // reindeer
+    const x = 58 + i * 34, leg = calm ? 0 : Math.sin(clock * 9 + i) * 4;
+    dot(ctx, '#9a6236', x, -8, 11, 6); dot(ctx, '#9a6236', x + 12, -17, 5.5, 4.5); shape(ctx, '#9a6236', [x + 5, -10], [x + 10, -8], [x + 14, -17], [x + 9, -18]);
+    ctx.strokeStyle = '#7a4a28'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x - 6, -4); ctx.lineTo(x - 9 - leg, 6); ctx.moveTo(x + 5, -4); ctx.lineTo(x + 9 + leg, 6);
+    ctx.moveTo(x + 10, -20); ctx.lineTo(x + 7, -29); ctx.moveTo(x + 12, -20); ctx.lineTo(x + 14, -29); ctx.stroke();
+    dot(ctx, i === 2 ? '#ff2e2e' : '#23201a', x + 17, -16, i === 2 ? 2.6 : 1.5);
+  }
+  dot(ctx, '#8a5a2c', -14, -18, 13, 14); dot(ctx, '#e5383b', 6, -20, 10, 12); dot(ctx, '#f6cfa8', 8, -34, 6); dot(ctx, '#ffffff', 9, -29, 6, 4.5);     // sack and Santa
+  shape(ctx, '#e5383b', [1, -37], [15, -37], [0, -50]); dot(ctx, '#ffffff', 0, -50, 3); rect(ctx, '#ffffff', 0, -39, 16, 3.5, 2);
+  shape(ctx, '#b3202a', [-32, -24], [-26, -10], [18, -10], [24, -18], [28, -14], [20, 2], [-24, 2]);
+  ctx.strokeStyle = '#ffd23f'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(-30, 8); ctx.lineTo(24, 8); ctx.quadraticCurveTo(34, 7, 32, -2); ctx.stroke(); ctx.restore();
+}
+function drawFireworks() {
+  const colors = holiday === 'july4' ? ['#ff4d57', '#ffffff', '#5aa2ff'] : ['#ffd23f', '#ff7fbf', '#6ee7a0', '#7cc8ff'];
+  for (let i = 0; i < 4; i++) {
+    const time = (calm ? 1.2 : clock) / 2.4 + i / 4, number = Math.floor(time), age = calm ? .45 : time % 1, who = number * 4 + i + 1;
+    const x = width * (.08 + chance(who) * .84), y = height * (.07 + chance(who + .5) * .3), r = Math.sqrt(age) * Math.min(90, height * .15);
+    ctx.globalAlpha = 1 - age * age;
+    for (const ring of [1, .6]) for (let k = 0; k < 16; k++) {
+      const a = k * Math.PI / 8 + ring; circle(x + Math.cos(a) * r * ring, y + Math.sin(a) * r * ring + age * age * 26, 2.6 * (1.3 - age), colors[who % colors.length]);
+    }
+  }
+  ctx.globalAlpha = 1;
+}
+function drawFalling(what) {
+  const count = what === 'snow' ? 90 : 34, speed = what === 'snow' ? 34 : 42;
+  for (let i = 1; i <= count; i++) {
+    const r = chance(i), y = (chance(i + .4) * (height + 40) + (calm ? 0 : clock) * speed * (.6 + r * .8)) % (height + 40) - 20;
+    const x = (chance(i + .8) * width + Math.sin(clock * .8 + i) * 16 + width) % width;
+    if (what === 'snow') circle(x, y, 1.3 + r * 2.4, 'rgba(255,255,255,.9)');
+    if (what === 'hearts') heart(ctx, ['#f0385f', '#ff7fbf', '#ffffff'][i % 3], x, y, 4 + r * 5);
+    if (what === 'petals' || what === 'confetti') {
+      ctx.save(); ctx.translate(x, y); ctx.rotate(clock * (r + .5) + i);
+      if (what === 'petals') dot(ctx, ['#ff9ccb', '#ffd0e6', '#ffffff'][i % 3], 0, 0, 6, 3.2); else rect(ctx, Object.values(PAINTS)[i % 7], -4, -2.5, 8, 5);
+      ctx.restore();
+    }
+  }
+}
+// [color, speed, starting place]. A minus speed drives to the left.
+const CARS = [['#e5383b', 60, 0], ['#ffd23f', 60, 420], ['#2f7de1', -75, 200], ['#ffffff', -75, 700]];
+function drawCars(time) {
+  const y = height * .70 + 8, road = height * .1, big = Math.max(.6, Math.min(1.2, road / 55)), loop = Math.max(width, 900) + 160;
+  for (const [color, speed, start] of [...CARS].sort((a, b) => a[1] - b[1])) {      // far lane first
+    const go = start + (calm ? 0 : time / 1000 * speed), x = ((go % loop) + loop) % loop - 80;
+    ctx.save(); ctx.translate(x, y + road * (speed < 0 ? .42 : .92)); ctx.scale(speed < 0 ? -big : big, big);
+    ctx.fillStyle = color; ctx.beginPath(); ctx.roundRect(-24, -17, 48, 12, 4); ctx.roundRect(-14, -27, 26, 14, 5); ctx.fill();
+    ctx.fillStyle = night ? '#ffd166' : '#bfe6f7'; ctx.fillRect(-10, -24, 8, 8); ctx.fillRect(1, -24, 8, 8);
+    if (night) { ctx.fillStyle = 'rgba(255,226,130,.3)'; ctx.beginPath(); ctx.moveTo(23, -12); ctx.lineTo(62, -18); ctx.lineTo(62, -2); ctx.fill(); }
+    circle(-13, -5, 5.5, '#1f2026'); circle(13, -5, 5.5, '#1f2026');
+    ctx.restore();
+  }
+}
+function drawPlot() {
+  const N = PLOT_SIZE, e = .35;
+  const shape = (points, color) => { ctx.fillStyle = color; ctx.beginPath(); points.forEach(p => ctx.lineTo(...toScreen(...p))); ctx.fill(); };
+  const L = [-e, N + e], F = [N + e, N + e], R = [N + e, -e], B = [-e, -e];
+  shape([[...L, 0], [...F, 0], [...F, -.8], [...L, -.8]], night ? '#4b3347' : '#a8683a');
+  shape([[...F, 0], [...R, 0], [...R, -.8], [...F, -.8]], night ? '#38263a' : '#824c27');
+  shape([[...B, 0], [...R, 0], [...F, 0], [...L, 0]], night ? '#56607c' : '#e6dcc3');
+  const grass = HOLIDAYS[holiday].snowy ? (night ? ['#8f9acb', '#8791c4'] : ['#ffffff', '#eaf3fb']) : night ? ['#2f6257', '#2c5a52'] : ['#88d565', '#7ccb5a'];
+  for (let x = 0; x < N; x++) for (let y = 0; y < N; y++)
+    shape([[x, y, 0], [x + 1, y, 0], [x + 1, y + 1, 0], [x, y + 1, 0]], grass[(x + y) % 2]);
+}
+function outline([x, y, z], color) {
+  const p = (...q) => toScreen(...q);
+  ctx.strokeStyle = color; ctx.lineWidth = 3; ctx.lineJoin = 'round'; ctx.beginPath();
+  for (const line of [[p(x, y, z + 1), p(x + 1, y, z + 1), p(x + 1, y + 1, z + 1), p(x, y + 1, z + 1), p(x, y, z + 1)],
+    [p(x, y + 1, z + 1), p(x, y + 1, z), p(x + 1, y + 1, z), p(x + 1, y, z), p(x + 1, y, z + 1)], [p(x + 1, y + 1, z + 1), p(x + 1, y + 1, z)]])
+    line.forEach((q, i) => i ? ctx.lineTo(...q) : ctx.moveTo(...q));
+  ctx.stroke();
+}
+
+let lastTime = 0;
+function draw(time) {
+  const seconds = Math.min(.05, (time - lastTime) / 1000); lastTime = time; clock = time / 1000; playMatch();
+  size += (wantedSize() - size) * (calm ? 1 : .15);
+  center();
+  ctx.setTransform(dots, 0, 0, dots, 0, 0);
+  drawSky(time); drawPlot();
+
+  const pieces = matchPieces();
+  const target = pointer && !stacked && findTarget(...pointer);
+  const ghost = target && BLOCKS[picked] ? target.add : null;
+  const solid = (x, y, z) => { const t = blockAtView(x, y, z); return t && !SEE_THROUGH.includes(typeOf(t)); };
+  // Draw from the back to the front, so near blocks cover far ones.
+  for (let x = 0; x < PLOT_SIZE; x++) for (let y = 0; y < PLOT_SIZE; y++) for (let z = 0; z < MAX_HEIGHT; z++) {
+    if (ghost && ghost[0] === x && ghost[1] === y && ghost[2] === z) {
+      ctx.globalAlpha = .55; drawBlock(ctx, withPaint(picked, paint), toScreen, x, y, z, night); ctx.globalAlpha = 1;
+      continue;
+    }
+    const block = blockAtView(x, y, z);
+    if (pitch && z === pitch.z && (!block || typeOf(block) === 'goal')) {
+      const floor = blockAtView(x, y, z - 1);
+      if (z === 0 || (floor && typeOf(floor) === 'field')) for (const p of pieces) if (Math.floor(p.x) === x && Math.floor(p.y) === y) p.draw();
+    }
+    if (!block) continue;
+    const spot = [...toReal(x, y), z], age = (performance.now() - (landing[spot] ?? -999)) / 160;
+    const moving = age < 1 && !calm;
+    if (!moving) delete landing[spot];
+    const drop = moving ? (1 - age * age) * .9 : 0;
+    drawBlock(ctx, block, toScreen, x, y, z + drop, night, moving ? undefined :
+      { top: !solid(x, y, z + 1) || landing[[spot[0], spot[1], z + 1]], left: !solid(x, y + 1, z) || landing[[...toReal(x, y + 1), z]], right: !solid(x + 1, y, z) || landing[[...toReal(x + 1, y), z]] },
+      1 + spot[0] + spot[1] * 17 + z * 289 + turn * 5000);
+    if (typeOf(block) === 'seats' && !blockAtView(x, y, z + 1)) drawFans(x, y, z + drop, spot[0] + spot[1] * 17 + z * 289, colorsOf(block).color);
+  }
+  if (HOLIDAYS[holiday].falling) drawFalling(HOLIDAYS[holiday].falling);
+  if (ghost) outline(ghost, HOLIDAYS[holiday].snowy && !night ? '#1267c4' : '#ffffff');
+  if (target && !BLOCKS[picked] && target.block) outline(target.block, picked === 'erase' ? '#ff2e2e' : HOLIDAYS[holiday].snowy && !night ? '#1267c4' : '#ffffff');
+
+  bits = bits.filter(b => b.y < height + 60);
+  for (const b of bits) {
+    b.vy += size * 22 * seconds; b.x += b.vx * seconds; b.y += b.vy * seconds; b.angle += b.spin * seconds;
+    ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(b.angle); ctx.fillStyle = b.color; ctx.fillRect(-b.size / 2, -b.size / 2, b.size, b.size); ctx.restore();
+  }
+  requestAnimationFrame(draw);
+}
+
+// ============================================================
+//  BUTTONS, MOUSE AND KEYBOARD
+// ============================================================
+let shelf = 'Building';
+function openShelf(name) {
+  shelf = name;
+  for (const b of get('blocks').children) b.hidden = !SHELVES[name].includes(b.dataset.block);
+  document.querySelectorAll('#shelves button').forEach(b => b.setAttribute('aria-pressed', b.textContent === name));
+}
+for (const name in SHELVES) {
+  const button = document.createElement('button');
+  button.textContent = name; button.onclick = () => { openShelf(name); pick(SHELVES[name][0]); };
+  get('shelves').append(button);
+}
+Object.values(SHELVES).flat().forEach(name => {
+  const button = document.createElement('button'), icon = document.createElement('canvas');
+  icon.width = icon.height = 92;
+  button.dataset.block = name; button.title = 'Key ' + (Object.values(SHELVES).find(s => s.includes(name)).indexOf(name) + 1);
+  button.append(icon, name === 'icecream' ? 'Ice cream' : name[0].toUpperCase() + name.slice(1));
+  button.onclick = () => pick(name);
+  get('blocks').append(button);
+});
+for (const name of ['', ...Object.keys(PAINTS)]) {
+  const button = document.createElement('button');
+  button.dataset.paint = name; button.title = name || 'No paint'; button.setAttribute('aria-label', name || 'No paint');
+  if (name) button.style.background = PAINTS[name];
+  button.onclick = () => pickPaint(name);
+  get('paints').append(button);
+}
+const place = e => { const r = canvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+let pressed = null;
+canvas.addEventListener('pointerdown', e => { if (e.button === 0) { pressed = place(e); pointer = pressed; startStack(...pressed); } });
+canvas.addEventListener('pointermove', e => {
+  pointer = place(e);
+  if (pressed && startNow && pressed[1] - pointer[1] > 24) startNow();                // dragging up starts it right away
+  if (pressed && !stacked && Math.abs(pointer[0] - pressed[0]) > 14) stopStack();     // this is a swipe, not a hold
+});
+for (const name of ['pointerleave', 'pointercancel']) canvas.addEventListener(name, stopStack);
+canvas.addEventListener('contextmenu', e => e.preventDefault());
+canvas.addEventListener('pointerleave', () => { pointer = null; pressed = null; stacked = false; });
+canvas.addEventListener('pointerup', e => {
+  stopStack();
+  if (stacked) { stacked = false; pressed = null; if (e.pointerType !== 'mouse') pointer = null; return; }
+  if (!pressed) return;
+  const now = place(e), moved = now[0] - pressed[0];
+  if (Math.abs(moved) > 45) spin(moved > 0 ? -1 : 1);                      // swipe to spin
+  else if (Math.hypot(moved, now[1] - pressed[1]) < 14) tap(...now);
+  pressed = null;
+  if (e.pointerType !== 'mouse') pointer = null;
+});
+const showSwitches = () => { get('night').textContent = night ? 'Day' : 'Night'; get('sound').textContent = sound ? 'Sound on' : 'Sound off';
+  get('go').textContent = at === 'stadium' ? 'My building' : 'Stadium'; };
+get('erase').onclick = () => pick('erase');
+get('paint').onclick = () => { pick('paint'); say('Pick a color, then tap a block to paint it.'); };
+get('paint-all').onclick = paintAll;
+get('undo').onclick = undo;
+get('crash').onclick = crash;
+get('go').onclick = () => visit(at === 'stadium' ? 'home' : 'stadium');
+get('spin').onclick = () => spin();
+get('night').onclick = () => { night = !night; showSwitches(); save(); };
+get('sound').onclick = () => { sound = !sound; showSwitches(); save(); beep(500); };
+get('next').onclick = () => { job++; changed(); say(JOBS[job] ? 'New job: ' + JOBS[job].name.toLowerCase() + '!' : 'You finished every job!'); };
+
+// The home screen
+['BLOCK', 'BUILDER'].forEach((word, w) => {
+  const line = document.createElement('span');
+  [...word].forEach((letter, i) => {
+    const tile = document.createElement('b');
+    tile.textContent = letter; tile.style.background = Object.values(PAINTS)[[0, 1, 3, 4, 5, 6][(i + w * 5) % 6]];
+    line.append(tile);
+  });
+  get('title').append(line);
+});
+function openMenu(open) {
+  menu = open; pointer = null; stopStack();
+  document.body.classList.toggle('menu', open);
+  if (!open && !Object.keys(world).length) say('Tap the ground to put down a block. Hold to build a tower!', true);
+}
+function start(place) { openMenu(false); if (at !== place) visit(place); else beep(400, .15); }
+function pickHoliday(name) {
+  holiday = name;
+  document.querySelectorAll('#holidays button').forEach(b => b.setAttribute('aria-pressed', b.dataset.holiday === name));
+}
+for (const name in HOLIDAYS) {
+  const button = document.createElement('button');
+  button.dataset.holiday = name; button.textContent = HOLIDAYS[name].name;
+  button.onclick = () => { pickHoliday(name); night = !!HOLIDAYS[name].night; showSwitches(); save(); beep(520); };
+  get('holidays').append(button);
+}
+get('home').onclick = () => openMenu(true);
+get('start-build').onclick = () => start('home');
+get('start-stadium').onclick = () => start('stadium');
+
+addEventListener('keydown', e => {
+  if (menu) return;
+  if (e.key === 'ArrowLeft') spin(-1);
+  else if (e.key === 'ArrowRight') spin(1);
+  else if (e.key === 'e') pick('erase');
+  else if (e.key === 'p') pick('paint');
+  else if (e.key === 'z') undo();
+  else if (SHELVES[shelf][e.key - 1]) pick(SHELVES[shelf][e.key - 1]);
+});
+
+load();
+new ResizeObserver(resize).observe(canvas);
+openShelf(shelf); resize(); pick('brick'); pickPaint(''); showSwitches(); changed();
+get('message').hidden = true; pickHoliday(holiday); openMenu(true);
+requestAnimationFrame(draw);
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Games by Coop</title>
+<style>
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; padding: clamp(28px, 7vh, 80px) 20px 40px; background: #87ceeb; color: #193749;
+       font: 700 18px/1.35 'Arial Rounded MT Bold', 'Trebuchet MS', sans-serif; text-align: center; }
+h1 { margin: 0; font-size: clamp(38px, 8vw, 76px); line-height: 1.05; color: #fff; text-shadow: 0 4px 0 #193749; }
+body > p { margin: 14px 0 clamp(26px, 5vh, 48px); font-size: 22px; }
+#games { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); gap: 26px; max-width: 1080px; margin: auto; }
+.game { display: flex; flex-direction: column; overflow: hidden; background: #fff; border: 4px solid #193749; border-radius: 16px;
+        box-shadow: 0 8px 0 #8b5a2b; color: inherit; text-decoration: none; }
+.game:hover { transform: translateY(4px); box-shadow: 0 4px 0 #8b5a2b; }
+.game:focus-visible { outline: 5px solid #ffd700; outline-offset: 4px; }
+.game img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-bottom: 4px solid #193749; }
+.game h2 { margin: 16px 16px 4px; font-size: 26px; line-height: 1.1; }
+.game p { margin: 0 16px 18px; }
+.game span { margin: auto 16px 18px; padding: 12px; border-radius: 10px; background: #2e7d32; color: #fff; font-size: 22px; }
+</style>
+</head>
+<body>
+<h1>Games by Coop</h1>
+<p>Pick a game to play!</p>
+<main id="games"></main>
+
+<script>
+// To add a game: put it in its own folder with an index.html,
+// save a picture of it in pictures/, then add a line here.
+const GAMES = [
+  { name: "Don't Fall Ball", folder: 'dontfallball', about: 'Place shapes to keep the ball out of the hole.' },
+  { name: 'Jump on Blocks',  folder: 'jumponblocks', about: 'Jump on the falling blocks and stay off the spikes.' },
+  { name: 'Block Builder',   folder: 'blockbuilder', about: 'Stack blocks to build houses, castles and a stadium.' },
+];
+
+for (const game of GAMES) {
+  const card = document.createElement('a');
+  card.className = 'game';
+  card.href = game.folder + '/index.html';
+  const picture = document.createElement('img');
+  picture.src = `pictures/${game.folder}.png`;
+  picture.alt = '';
+  card.append(picture);
+  for (const [tag, text] of [['h2', game.name], ['p', game.about], ['span', 'Play']]) {
+    const part = document.createElement(tag);
+    part.textContent = text;
+    card.append(part);
+  }
+  document.getElementById('games').append(card);
+}
+</script>
+</body>
+</html>
