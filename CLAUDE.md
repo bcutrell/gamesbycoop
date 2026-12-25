@@ -1,4 +1,8 @@
-This repo is a collection of games. The games can use the go ebiten language for development.
+This repo is a collection of games. Each game is a web page in its own folder (`<game>/index.html`), in plain HTML and JavaScript with no build step. The home page, `index.html`, lists them all.
+
+To add a game: make its folder, add an "All games" link back to `../index.html`, save a picture in `pictures/`, and add a line to `GAMES` in `index.html`.
+
+This repo is public. Keep personal details, like a child's name, out of it.
 
 Game #1: jumponblocks
 

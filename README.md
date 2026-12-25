@@ -6,7 +6,13 @@ Built with [Claude Code](https://claude.ai/code) + Dad for debugging.
 
 ## Games
 
-- **jumponblocks** - `cd jumponblocks && go run .`
+Open `index.html` in a browser and pick a game. There is nothing to install.
+
+- **Don't Fall Ball** - place shapes to keep the ball out of the hole
+- **Jump on Blocks** - jump on the falling blocks and stay off the spikes
+- **Block Builder** - stack blocks to build houses, castles and a stadium
+
+### Jump on Blocks
 
 ![jumponblocks gameplay](jumponblocks/gameplay.gif)
 
@@ -23,4 +29,6 @@ and drop blocks faster, but give you a wider screen to run around in:
 | Insane | 10 | 1250 x 900 |
 | Extreme | 20 | 1450 x 900 |
 
-The window shrinks to fit if your monitor is smaller than the screen size.
+The game shrinks to fit if your window is smaller than the screen size.
+
+It was first written in Go. That version is still in the git history.
