@@ -15,14 +15,9 @@ type Label struct {
 }
 
 func (l *Label) Draw(screen *ebiten.Image, face text.Face) {
-	op := &text.DrawOptions{}
-	op.GeoM.Translate(l.X, l.Y)
-	op.ColorScale.ScaleWithColor(l.Color)
-
 	if l.Centered {
-		w, _ := text.Measure(l.Text, face, 0)
-		op.GeoM.Translate(-w/2, 0)
+		DrawTextCentered(screen, l.Text, face, l.X, l.Y, l.Color)
+		return
 	}
-
-	text.Draw(screen, l.Text, face, op)
+	DrawText(screen, l.Text, face, l.X, l.Y, l.Color)
 }

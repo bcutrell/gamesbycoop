@@ -4,8 +4,10 @@ import (
 	"fmt"
 	"image/color"
 
+	"jumponblocks/config"
 	"jumponblocks/screens"
 	"jumponblocks/sprites"
+	"jumponblocks/ui"
 
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/text/v2"
@@ -17,6 +19,7 @@ type Game struct {
 	flashTimer       int
 	coverScreen      *screens.CoverScreen
 	charSelectScreen *screens.CharSelectScreen
+	diffSelectScreen *screens.DifficultySelectScreen
 	gameplayScreen   *screens.GameplayScreen
 	gameOverScreen   *screens.GameOverScreen
 	font             text.Face
@@ -35,7 +38,7 @@ func NewGame() *Game {
 			g.bestScore = score
 			g.coverScreen.SetBestScore(score)
 		}
-		g.wallet += float64(score) * 0.10 // $0.10 per second survived
+		g.wallet += float64(score) * 0.10 // $0.10 per point earned
 		g.state = StateGameOver
 		g.gameOverScreen.SetScore(score)
 	})
@@ -58,6 +61,13 @@ func NewGame() *Game {
 				g.clickLock = true
 			}
 		},
+		func() {
+			// Difficulty button
+			if !g.clickLock {
+				g.state = StateDifficultySelect
+				g.clickLock = true
+			}
+		},
 	)
 
 	// Connect wallet to cover screen
@@ -74,6 +84,21 @@ func NewGame() *Game {
 			// Character selected
 			g.gameplayScreen.SetCharacter(charType)
 			g.coverScreen.SetSelectedCharacter(charType)
+		},
+	)
+
+	// Set up difficulty selection screen
+	g.diffSelectScreen = screens.NewDifficultySelectScreen(
+		func() {
+			// Back button
+			g.state = StateCover
+		},
+		func(d config.Difficulty) {
+			// Picking a difficulty also changes the screen size, so every screen
+			// has to be laid out again.
+			config.SetDifficulty(d)
+			g.relayout()
+			g.state = StateCover
 		},
 	)
 
@@ -99,6 +124,15 @@ func NewGame() *Game {
 	return g
 }
 
+// relayout re-centres every screen and resizes the window after the logical
+// screen size changes.
+func (g *Game) relayout() {
+	g.coverScreen.Relayout()
+	g.diffSelectScreen.Relayout()
+	g.gameOverScreen.Relayout()
+	config.ApplyWindowSize()
+}
+
 func (g *Game) Update() error {
 	if !ebiten.IsMouseButtonPressed(ebiten.MouseButtonLeft) {
 		g.clickLock = false
@@ -109,6 +143,8 @@ func (g *Game) Update() error {
 		g.coverScreen.Update()
 	case StateCharSelect:
 		g.charSelectScreen.Update()
+	case StateDifficultySelect:
+		g.diffSelectScreen.Update()
 	case StateFlash:
 		g.flashTimer--
 		if g.flashTimer <= 0 {
@@ -131,6 +167,9 @@ func (g *Game) Draw(screen *ebiten.Image) {
 	case StateCharSelect:
 		screen.Fill(ColorBackground)
 		g.charSelectScreen.Draw(screen, g.font)
+	case StateDifficultySelect:
+		screen.Fill(ColorBackground)
+		g.diffSelectScreen.Draw(screen, g.font)
 	case StateFlash:
 		screen.Fill(ColorFlashBg)
 		// Show countdown: 3, 2, 1, Go!
@@ -145,36 +184,37 @@ func (g *Game) Draw(screen *ebiten.Image) {
 		} else { // last 45 frames
 			msg = "Go!"
 		}
-		op := &text.DrawOptions{}
-		w, h := text.Measure(msg, g.font, 0)
-		op.GeoM.Translate(float64(ScreenWidth)/2-w/2, float64(ScreenHeight)/2-h/2)
-		op.ColorScale.ScaleWithColor(color.White)
-		text.Draw(screen, msg, g.font, op)
+		const countdownScale = 8.0
+		w, h := ui.MeasureScaled(msg, g.font, countdownScale)
+		ui.DrawTextScaled(screen, msg, g.font,
+			float64(config.ScreenWidth)/2-w/2, float64(config.ScreenHeight)/2-h/2,
+			countdownScale, color.White)
+
+		// Remind the player what they picked while the countdown runs.
+		s := config.CurrentSettings()
+		sub := fmt.Sprintf("%s  -  %d pt/sec", s.Name, int(s.PointsPerSec))
+		ui.DrawTextCentered(screen, sub, g.font,
+			float64(config.ScreenWidth)/2, float64(config.ScreenHeight)/2+h/2+40, s.Color)
 	case StatePlaying:
 		screen.Fill(ColorBackground)
 		g.gameplayScreen.Draw(screen)
-		// Draw earnings at top center
-		earnings := float64(g.gameplayScreen.GetScore()) * 0.10
-		earningsMsg := fmt.Sprintf("$%.2f", earnings)
-		op := &text.DrawOptions{}
-		sw, _ := text.Measure(earningsMsg, g.font, 0)
-		op.GeoM.Translate(float64(ScreenWidth)/2-sw/2, 30)
-		op.ColorScale.ScaleWithColor(color.RGBA{255, 215, 0, 255}) // Gold color
-		text.Draw(screen, earningsMsg, g.font, op)
+		// Draw difficulty, score and earnings across the top
+		s := g.gameplayScreen.Settings()
+		score := g.gameplayScreen.GetScore()
+		hud := fmt.Sprintf("%s   %d pts   $%.2f", s.Name, score, float64(score)*0.10)
+		ui.DrawTextCentered(screen, hud, g.font, float64(config.ScreenWidth)/2, 35,
+			color.RGBA{255, 215, 0, 255}) // Gold color
 	case StateGameOver:
 		screen.Fill(ColorFlashBg)
 		g.gameOverScreen.Draw(screen, g.font)
 		// Show best earnings
 		bestEarnings := float64(g.bestScore) * 0.10
 		bestMsg := fmt.Sprintf("Best: $%.2f", bestEarnings)
-		op := &text.DrawOptions{}
-		bw, _ := text.Measure(bestMsg, g.font, 0)
-		op.GeoM.Translate(float64(ScreenWidth)/2-bw/2, 240)
-		op.ColorScale.ScaleWithColor(color.RGBA{200, 200, 200, 255})
-		text.Draw(screen, bestMsg, g.font, op)
+		ui.DrawTextCentered(screen, bestMsg, g.font, float64(config.ScreenWidth)/2, 375,
+			color.RGBA{200, 200, 200, 255})
 	}
 }
 
 func (g *Game) Layout(outsideWidth, outsideHeight int) (int, int) {
-	return ScreenWidth, ScreenHeight
+	return config.ScreenWidth, config.ScreenHeight
 }

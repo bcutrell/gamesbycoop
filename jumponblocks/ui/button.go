@@ -56,9 +56,6 @@ func (b *Button) Draw(screen *ebiten.Image, face text.Face) {
 	vector.FillRect(screen, float32(b.X), float32(b.Y), float32(b.Width), float32(b.Height),
 		color.RGBA{uint8(r >> 8), uint8(g >> 8), uint8(bl >> 8), uint8(a >> 8)}, false)
 
-	op := &text.DrawOptions{}
-	tw, th := text.Measure(b.Text, face, 0)
-	op.GeoM.Translate(b.X+b.Width/2-tw/2, b.Y+b.Height/2-th/2)
-	op.ColorScale.ScaleWithColor(b.TextColor)
-	text.Draw(screen, b.Text, face, op)
+	tw, th := Measure(b.Text, face)
+	DrawText(screen, b.Text, face, b.X+b.Width/2-tw/2, b.Y+b.Height/2-th/2, b.TextColor)
 }

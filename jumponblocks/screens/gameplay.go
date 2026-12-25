@@ -3,6 +3,7 @@ package screens
 import (
 	"math/rand"
 
+	"jumponblocks/config"
 	"jumponblocks/sprites"
 
 	"github.com/hajimehoshi/ebiten/v2"
@@ -11,11 +12,15 @@ import (
 const (
 	gravity        = 0.5
 	jumpVelocity   = -12.0
-	moveSpeed      = 5.0
-	blockWidth     = 80
+	blockWidth     = 100
 	blockHeight    = 20
 	spikeThickness = 15
 )
+
+// startingBlockLifetime is how many seconds the starting platform sticks around
+// if the player never jumps off it. Measured in time, not score, so every
+// difficulty gets the same grace period.
+const startingBlockLifetime = 5.0
 
 type Player struct {
 	X, Y     float64
@@ -40,7 +45,9 @@ type GameplayScreen struct {
 	blockImage          *ebiten.Image
 	character           *ebiten.Image
 	characterType       sprites.CharacterType
+	settings            config.Settings
 	score               float64
+	elapsed             float64 // seconds survived, drives the speed ramp
 	spawnTimer          int
 	blockSpeed          float64
 	gameOver            bool
@@ -55,9 +62,10 @@ func NewGameplayScreen(onGameOver func(score int)) *GameplayScreen {
 		blockImage:    sprites.NewBlock(blockWidth, blockHeight),
 		character:     sprites.NewSmileyFace(),
 		characterType: sprites.CharacterSmiley,
-		blockSpeed:    1.5,
+		settings:      config.CurrentSettings(),
 		onGameOver:    onGameOver,
 	}
+	gs.blockSpeed = gs.settings.BlockSpeed
 
 	gs.spawnInitialBlocks()
 
@@ -71,8 +79,8 @@ func (gs *GameplayScreen) SetCharacter(charType sprites.CharacterType) {
 
 func (gs *GameplayScreen) spawnInitialBlocks() {
 	// Create starting platform in the middle-bottom area
-	startBlockY := float64(ScreenHeight) - 150
-	startBlockX := float64(ScreenWidth)/2 - blockWidth/2
+	startBlockY := float64(config.ScreenHeight) - 200
+	startBlockX := float64(config.ScreenWidth)/2 - blockWidth/2
 
 	gs.blocks = append(gs.blocks, &Block{
 		X:          startBlockX,
@@ -95,19 +103,28 @@ func (gs *GameplayScreen) spawnInitialBlocks() {
 	gs.startingBlockActive = true
 	gs.wasOnStartingBlock = true
 
-	// Spawn additional blocks at various heights for jumping
-	blockPositions := []struct{ x, y float64 }{
-		{float64(spikeThickness) + 30, startBlockY - 120},
-		{float64(ScreenWidth) - spikeThickness - blockWidth - 30, startBlockY - 80},
-		{float64(ScreenWidth)/2 - blockWidth/2, startBlockY - 200},
-		{float64(spikeThickness) + 80, startBlockY - 280},
-		{float64(ScreenWidth) - spikeThickness - blockWidth - 80, startBlockY - 350},
+	// Spawn additional blocks at various heights for jumping. X is a fraction of
+	// the playable width so the spread scales with the difficulty's screen size.
+	playLeft := float64(spikeThickness)
+	playWidth := float64(config.ScreenWidth) - 2*spikeThickness - blockWidth
+	blockPositions := []struct{ frac, dy float64 }{
+		{0.05, -120},
+		{0.85, -80},
+		{0.45, -200},
+		{0.20, -290},
+		{0.70, -370},
+		{0.35, -460},
+		{0.90, -550},
 	}
 
 	for _, pos := range blockPositions {
+		y := startBlockY + pos.dy
+		if y < float64(spikeThickness) {
+			continue
+		}
 		gs.blocks = append(gs.blocks, &Block{
-			X:      pos.x,
-			Y:      pos.y,
+			X:      playLeft + pos.frac*playWidth,
+			Y:      y,
 			Width:  blockWidth,
 			Height: blockHeight,
 			VelY:   gs.blockSpeed,
@@ -117,9 +134,12 @@ func (gs *GameplayScreen) spawnInitialBlocks() {
 
 func (gs *GameplayScreen) Reset() {
 	gs.blocks = make([]*Block, 0)
+	// Pick up the difficulty chosen on the menu, along with its screen size.
+	gs.settings = config.CurrentSettings()
 	gs.score = 0
+	gs.elapsed = 0
 	gs.spawnTimer = 0
-	gs.blockSpeed = 1.5
+	gs.blockSpeed = gs.settings.BlockSpeed
 	gs.gameOver = false
 	gs.startingBlockActive = false
 	gs.wasOnStartingBlock = false
@@ -143,17 +163,26 @@ func (gs *GameplayScreen) removeStartingBlock() {
 	gs.startingBlockActive = false
 }
 
-func (gs *GameplayScreen) spawnBlock() {
-	playAreaWidth := float64(ScreenWidth) - 2*spikeThickness - blockWidth
-	x := float64(spikeThickness) + rand.Float64()*playAreaWidth
+// spawnWave drops a row of blocks, one per lane, so a wide screen gets the same
+// landing-spot density as a narrow one.
+func (gs *GameplayScreen) spawnWave() {
+	lanes := gs.settings.SpawnCount
+	if lanes < 1 {
+		lanes = 1
+	}
+	playWidth := float64(config.ScreenWidth) - 2*spikeThickness - blockWidth
+	laneWidth := playWidth / float64(lanes)
 
-	gs.blocks = append(gs.blocks, &Block{
-		X:      x,
-		Y:      -blockHeight,
-		Width:  blockWidth,
-		Height: blockHeight,
-		VelY:   gs.blockSpeed,
-	})
+	for i := 0; i < lanes; i++ {
+		x := float64(spikeThickness) + float64(i)*laneWidth + rand.Float64()*laneWidth
+		gs.blocks = append(gs.blocks, &Block{
+			X:      x,
+			Y:      -blockHeight,
+			Width:  blockWidth,
+			Height: blockHeight,
+			VelY:   gs.blockSpeed,
+		})
+	}
 }
 
 func (gs *GameplayScreen) Update() {
@@ -164,10 +193,10 @@ func (gs *GameplayScreen) Update() {
 	// Handle input
 	gs.player.VelX = 0
 	if ebiten.IsKeyPressed(ebiten.KeyLeft) || ebiten.IsKeyPressed(ebiten.KeyA) {
-		gs.player.VelX = -moveSpeed
+		gs.player.VelX = -gs.settings.MoveSpeed
 	}
 	if ebiten.IsKeyPressed(ebiten.KeyRight) || ebiten.IsKeyPressed(ebiten.KeyD) {
-		gs.player.VelX = moveSpeed
+		gs.player.VelX = gs.settings.MoveSpeed
 	}
 	if (ebiten.IsKeyPressed(ebiten.KeySpace) || ebiten.IsKeyPressed(ebiten.KeyUp) || ebiten.IsKeyPressed(ebiten.KeyW)) && gs.player.OnGround {
 		gs.player.VelY = jumpVelocity
@@ -183,8 +212,8 @@ func (gs *GameplayScreen) Update() {
 
 	// Update blocks
 	gs.spawnTimer++
-	if gs.spawnTimer >= 60 { // Spawn every 1 second at 60 TPS
-		gs.spawnBlock()
+	if gs.spawnTimer >= gs.settings.SpawnFrames {
+		gs.spawnWave()
 		gs.spawnTimer = 0
 	}
 
@@ -193,7 +222,7 @@ func (gs *GameplayScreen) Update() {
 	for _, b := range gs.blocks {
 		b.Y += b.VelY
 		// Keep blocks that are still on screen
-		if b.Y < float64(ScreenHeight)+blockHeight {
+		if b.Y < float64(config.ScreenHeight)+blockHeight {
 			newBlocks = append(newBlocks, b)
 		}
 	}
@@ -213,14 +242,13 @@ func (gs *GameplayScreen) Update() {
 		}
 	}
 
-	// Check if player jumped off starting block OR score reached 5
+	// Check if player jumped off starting block OR the grace period ran out
 	if gs.startingBlockActive {
 		// Player was on starting block but isn't anymore (jumped off)
 		if gs.wasOnStartingBlock && !onStartingBlock {
 			gs.removeStartingBlock()
 		}
-		// Score reached 5
-		if gs.score >= 5.0 {
+		if gs.elapsed >= startingBlockLifetime {
 			gs.removeStartingBlock()
 		}
 	}
@@ -235,11 +263,12 @@ func (gs *GameplayScreen) Update() {
 		return
 	}
 
-	// Update score (time survived)
-	gs.score += 1.0 / 60.0 // 1 point per second at 60 TPS
+	// Update score and time survived (60 TPS)
+	gs.elapsed += 1.0 / 60.0
+	gs.score += gs.settings.PointsPerSec / 60.0
 
-	// Gradually increase difficulty based on score
-	gs.blockSpeed = min(1.5+gs.score*0.05, 6.0)
+	// Gradually increase difficulty based on time survived
+	gs.blockSpeed = min(gs.settings.BlockSpeed+gs.elapsed*gs.settings.SpeedRamp, gs.settings.MaxBlockSpeed)
 }
 
 func (gs *GameplayScreen) checkBlockCollision(b *Block) bool {
@@ -264,9 +293,9 @@ func (gs *GameplayScreen) checkBlockCollision(b *Block) bool {
 func (gs *GameplayScreen) checkSpikeCollision() bool {
 	// Check all four edges
 	playLeft := float64(spikeThickness)
-	playRight := float64(ScreenWidth - spikeThickness)
+	playRight := float64(config.ScreenWidth - spikeThickness)
 	playTop := float64(spikeThickness)
-	playBottom := float64(ScreenHeight - spikeThickness)
+	playBottom := float64(config.ScreenHeight - spikeThickness)
 
 	// Player bounds
 	playerRight := gs.player.X + gs.player.Width
@@ -306,9 +335,14 @@ func (gs *GameplayScreen) Draw(screen *ebiten.Image) {
 	screen.DrawImage(gs.character, op)
 
 	// Draw spikes on top
-	sprites.DrawSpikes(screen, ScreenWidth, ScreenHeight, spikeThickness)
+	sprites.DrawSpikes(screen, config.ScreenWidth, config.ScreenHeight, spikeThickness)
 }
 
 func (gs *GameplayScreen) GetScore() int {
 	return int(gs.score)
+}
+
+// Settings reports the difficulty the current run is using.
+func (gs *GameplayScreen) Settings() config.Settings {
+	return gs.settings
 }

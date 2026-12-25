@@ -5,6 +5,7 @@ type GameState int
 const (
 	StateCover GameState = iota
 	StateCharSelect
+	StateDifficultySelect
 	StateFlash
 	StatePlaying
 	StateGameOver

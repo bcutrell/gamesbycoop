@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"image/color"
 
+	"jumponblocks/config"
 	"jumponblocks/sprites"
 	"jumponblocks/ui"
 
@@ -17,6 +18,17 @@ var (
 	ColorGold     = color.RGBA{255, 215, 0, 255}
 	ColorSelected = color.RGBA{100, 200, 100, 255}
 	ColorOwned    = color.RGBA{200, 200, 200, 255}
+	// ColorDark reads well as secondary text on the sky-blue background.
+	ColorDark = color.RGBA{25, 55, 75, 255}
+)
+
+// Character grid geometry.
+const (
+	gridCols   = 3
+	cellWidth  = 220
+	cellHeight = 250
+	cellPad    = 15 // gap between cells
+	gridTop    = 160
 )
 
 type CharacterInfo struct {
@@ -61,8 +73,8 @@ func NewCharSelectScreen(wallet *float64, onBack func(), onSelect func(sprites.C
 	// Back button
 	cs.backButton = ui.NewButton(
 		"Back",
-		20, 20,
-		80, 40,
+		30, 30,
+		110, 50,
 		ColorButton,
 		ColorButtonHover,
 		ColorText,
@@ -83,6 +95,18 @@ func (cs *CharSelectScreen) SetSelectedChar(charType sprites.CharacterType) {
 	cs.selectedChar = charType
 }
 
+// cellAt returns the top-left corner of the i-th grid cell, centred for the
+// current screen width.
+func cellAt(i int) (float64, float64) {
+	gridWidth := float64(gridCols * cellWidth)
+	startX := (float64(config.ScreenWidth) - gridWidth) / 2
+
+	col := i % gridCols
+	row := i / gridCols
+
+	return startX + float64(col*cellWidth), gridTop + float64(row*cellHeight)
+}
+
 func (cs *CharSelectScreen) Update() {
 	if !ebiten.IsMouseButtonPressed(ebiten.MouseButtonLeft) {
 		cs.clickLock = false
@@ -98,21 +122,12 @@ func (cs *CharSelectScreen) Update() {
 }
 
 func (cs *CharSelectScreen) handleCharacterClick(mx, my int) {
-	// Grid layout: 3 characters in a row
-	startX := 50
-	startY := 120
-	cellWidth := 110
-	cellHeight := 140
-
 	for i := range cs.characters {
-		col := i % 3
-		row := i / 3
-
-		x := startX + col*cellWidth
-		y := startY + row*cellHeight
+		x, y := cellAt(i)
 
 		// Check if click is within this character's cell
-		if mx >= x && mx < x+cellWidth-10 && my >= y && my < y+cellHeight-10 {
+		if float64(mx) >= x && float64(mx) < x+cellWidth-cellPad &&
+			float64(my) >= y && float64(my) < y+cellHeight-cellPad {
 			cs.clickLock = true
 			char := &cs.characters[i]
 
@@ -138,33 +153,19 @@ func (cs *CharSelectScreen) handleCharacterClick(mx, my int) {
 
 func (cs *CharSelectScreen) Draw(screen *ebiten.Image, face text.Face) {
 	// Title
-	titleOp := &text.DrawOptions{}
-	title := "Select Character"
-	tw, _ := text.Measure(title, face, 0)
-	titleOp.GeoM.Translate(float64(ScreenWidth)/2-tw/2, 70)
-	titleOp.ColorScale.ScaleWithColor(ColorText)
-	text.Draw(screen, title, face, titleOp)
+	ui.DrawTextCenteredScaled(screen, "Select Character", face, float64(config.ScreenWidth)/2, 60, 3.0, ColorText)
 
 	// Wallet display
 	walletMsg := fmt.Sprintf("Wallet: $%.2f", *cs.wallet)
-	walletOp := &text.DrawOptions{}
-	ww, _ := text.Measure(walletMsg, face, 0)
-	walletOp.GeoM.Translate(float64(ScreenWidth)-ww-20, 35)
-	walletOp.ColorScale.ScaleWithColor(ColorGold)
-	text.Draw(screen, walletMsg, face, walletOp)
+	ww, _ := ui.Measure(walletMsg, face)
+	ui.DrawText(screen, walletMsg, face, float64(config.ScreenWidth)-ww-30, 40, ColorGold)
 
 	// Draw character grid
-	startX := 50
-	startY := 120
-	cellWidth := 110
-	cellHeight := 140
+	boxW := float64(cellWidth - cellPad)
+	boxH := float64(cellHeight - cellPad)
 
 	for i, char := range cs.characters {
-		col := i % 3
-		row := i / 3
-
-		x := float64(startX + col*cellWidth)
-		y := float64(startY + row*cellHeight)
+		x, y := cellAt(i)
 
 		// Draw cell background
 		bgColor := color.RGBA{60, 60, 80, 255}
@@ -173,33 +174,25 @@ func (cs *CharSelectScreen) Draw(screen *ebiten.Image, face text.Face) {
 		} else if char.Owned {
 			bgColor = color.RGBA{80, 80, 100, 255}
 		}
-		vector.FillRect(screen, float32(x), float32(y), float32(cellWidth-10), float32(cellHeight-10), bgColor, false)
+		vector.FillRect(screen, float32(x), float32(y), float32(boxW), float32(boxH), bgColor, false)
 
 		// Draw character border
 		borderColor := color.RGBA{100, 100, 120, 255}
 		if char.CharType == cs.selectedChar {
 			borderColor = ColorGold
 		}
-		vector.StrokeRect(screen, float32(x), float32(y), float32(cellWidth-10), float32(cellHeight-10), 2, borderColor, false)
+		vector.StrokeRect(screen, float32(x), float32(y), float32(boxW), float32(boxH), 2, borderColor, false)
 
-		// Draw character image (scaled down)
+		// Draw character image
 		charW := char.Image.Bounds().Dx()
 		op := &ebiten.DrawImageOptions{}
-		scale := 0.7
+		const scale = 1.4
 		op.GeoM.Scale(scale, scale)
-		op.GeoM.Translate(
-			x+float64(cellWidth-10)/2-float64(charW)*scale/2,
-			y+15,
-		)
+		op.GeoM.Translate(x+boxW/2-float64(charW)*scale/2, y+20)
 		screen.DrawImage(char.Image, op)
 
 		// Draw character name
-		nameOp := &text.DrawOptions{}
-		name := sprites.CharacterNames[i]
-		nw, _ := text.Measure(name, face, 0)
-		nameOp.GeoM.Translate(x+float64(cellWidth-10)/2-nw/2, y+75)
-		nameOp.ColorScale.ScaleWithColor(ColorText)
-		text.Draw(screen, name, face, nameOp)
+		ui.DrawTextCentered(screen, sprites.CharacterNames[i], face, x+boxW/2, y+125, ColorText)
 
 		// Draw price or "Owned" status
 		var priceText string
@@ -222,20 +215,11 @@ func (cs *CharSelectScreen) Draw(screen *ebiten.Image, face text.Face) {
 			}
 		}
 
-		priceOp := &text.DrawOptions{}
-		pw, _ := text.Measure(priceText, face, 0)
-		priceOp.GeoM.Translate(x+float64(cellWidth-10)/2-pw/2, y+95)
-		priceOp.ColorScale.ScaleWithColor(priceColor)
-		text.Draw(screen, priceText, face, priceOp)
+		ui.DrawTextCentered(screen, priceText, face, x+boxW/2, y+165, priceColor)
 
 		// Draw "Buy" hint for affordable unowned characters
 		if !char.Owned && *cs.wallet >= char.Price {
-			buyOp := &text.DrawOptions{}
-			buyText := "Click to Buy"
-			bw, _ := text.Measure(buyText, face, 0)
-			buyOp.GeoM.Translate(x+float64(cellWidth-10)/2-bw/2, y+115)
-			buyOp.ColorScale.ScaleWithColor(ColorGold)
-			text.Draw(screen, buyText, face, buyOp)
+			ui.DrawTextCentered(screen, "Click to Buy", face, x+boxW/2, y+200, ColorGold)
 		}
 	}
 
