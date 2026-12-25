@@ -1,0 +1,474 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Jump on Blocks</title>
+<style>
+html, body { height: 100%; margin: 0; background: #10222e; overflow: hidden; }
+body { display: grid; place-items: center; }
+canvas { display: block; touch-action: none; user-select: none; -webkit-user-select: none; }
+</style>
+</head>
+<body>
+<canvas id="game" aria-label="Jump on Blocks. Move with the arrow keys or A and D, jump with space, up or W."></canvas>
+
+<script>
+// ===== THINGS YOU CAN CHANGE =====
+
+const GRAVITY = 0.5;              // how hard you get pulled down
+const JUMP_POWER = 12;            // how high you jump
+const STARTING_BLOCK_TIME = 5;    // seconds before the first block disappears
+const MONEY_PER_POINT = 0.10;
+
+// Harder levels fall faster, but the screen is wider.
+//   points:     points you earn every second
+//   blockSpeed: how fast blocks fall at the start
+//   speedUp:    how much faster they get every second
+//   topSpeed:   the fastest they can ever fall
+//   wait:       time between new blocks (60 is one second)
+//   blocks:     how many new blocks come at once
+//   runSpeed:   how fast you run
+const DIFFICULTIES = [
+  { name: 'EASY',    points: 1,  width: 800,  blockSpeed: 1.5, speedUp: 0.04, topSpeed: 5.0,  wait: 70, blocks: 2, runSpeed: 5.0,  color: '#4caf50', says: 'Blocks fall slowly' },
+  { name: 'NORMAL',  points: 2,  width: 950,  blockSpeed: 2.2, speedUp: 0.05, topSpeed: 6.5,  wait: 55, blocks: 2, runSpeed: 5.75, color: '#388ee0', says: 'Blocks fall a bit faster' },
+  { name: 'HARD',    points: 5,  width: 1100, blockSpeed: 3.0, speedUp: 0.06, topSpeed: 8.0,  wait: 42, blocks: 3, runSpeed: 6.5,  color: '#f09628', says: 'Blocks fall fast' },
+  { name: 'INSANE',  points: 10, width: 1250, blockSpeed: 4.0, speedUp: 0.08, topSpeed: 10.0, wait: 34, blocks: 3, runSpeed: 7.25, color: '#dc3c3c', says: 'Blocks fall really fast' },
+  { name: 'EXTREME', points: 20, width: 1450, blockSpeed: 5.2, speedUp: 0.10, topSpeed: 12.5, wait: 28, blocks: 4, runSpeed: 8.0,  color: '#a046d2', says: 'Blocks fall SUPER fast' },
+];
+
+// What each letter in a character picture means. A dot is see-through.
+const PIXELS = { 'X': '#000000', '#': '#ffdc00', 'O': '#000000', '%': '#b4b4c8' };
+
+const CHARACTERS = [
+  { name: 'Smiley', price: 0, picture: [
+    '.....XXXXX.....',
+    '...XX#####XX...',
+    '..X#########X..',
+    '.X###########X.',
+    'X#OOOOOOOOOOO#X',
+    'X#OOOO###OOOO#X',
+    'X#############X',
+    'X#############X',
+    'X#############X',
+    'X##########O##X',
+    '.X####O##OO##X.',
+    '..X####OO###X..',
+    '...XX#####XX...',
+    '.....XXXXX.....',
+    '...............'] },
+  { name: 'Cool', price: 1, picture: [
+    '.....XXXXX.....',
+    '...XX#####XX...',
+    '..X#########X..',
+    '.X###########X.',
+    'XXXXXXXXXXXXXXX',
+    'X#XXX###XXX##X.',
+    'X#############X',
+    'X#############X',
+    'X#############X',
+    'X##########O##X',
+    '.X####O##OO##X.',
+    '..X####OO###X..',
+    '...XX#####XX...',
+    '.....XXXXX.....',
+    '...............'] },
+  { name: 'Wink', price: 2.5, picture: [
+    '.....XXXXX.....',
+    '...XX#####XX...',
+    '..X#########X..',
+    '.X###########X.',
+    'X#OOO###OOOOO#X',
+    'X#OOO###OOOOO#X',
+    'X#############X',
+    'X#############X',
+    'X#############X',
+    'X##########O##X',
+    '.X####O##OO##X.',
+    '..X####OO###X..',
+    '...XX#####XX...',
+    '.....XXXXX.....',
+    '...............'] },
+  { name: 'Angry', price: 3, picture: [
+    '.....XXXXX.....',
+    '...XX#####XX...',
+    '..X#########X..',
+    '.X#O#######O#X.',
+    'X##O#####O###X.',
+    'X#OOOO#OOOOO#X.',
+    'X#############X',
+    'X#############X',
+    'X#############X',
+    'X####OOO#####X.',
+    '.X##O###O###X..',
+    '..X#########X..',
+    '...XX#####XX...',
+    '.....XXXXX.....',
+    '...............'] },
+  { name: 'Shocked', price: 4.5, picture: [
+    '.....XXXXX.....',
+    '...XX#####XX...',
+    '..X#########X..',
+    '.X###########X.',
+    'X#OOO###OOO##X.',
+    'X#OOO###OOO##X.',
+    'X#############X',
+    'X#############X',
+    'X#####OOO####X.',
+    'X####O###O###X.',
+    '.X###O###O##X..',
+    '..X###OOO##X...',
+    '...XX#####XX...',
+    '.....XXXXX.....',
+    '...............'] },
+  { name: 'Robot', price: 10, picture: [
+    '......XXX......',
+    '......X#X......',
+    '.....XXXXX.....',
+    '...XXXXXXXXX...',
+    '..X%%%%%%%%%X..',
+    '.X%%%%%%%%%%%X.',
+    'X%OOOO%OOOO%%X.',
+    'X%OOOO%OOOO%%X.',
+    'X%%%%%%%%%%%%%X',
+    'X%%%%%%%%%%%X..',
+    '.X%%OOOOO%%X...',
+    '..X%%%%%%%X....',
+    '...XXXXXXX.....',
+    '...............',
+    '...............'] },
+];
+
+// ===== THE GAME =====
+
+const HEIGHT = 900, SPIKES = 15;
+const BLOCK_W = 100, BLOCK_H = 20;
+const PLAYER_SIZE = 60;
+const COUNTDOWN = 180;            // 3 seconds, at 60 steps a second
+
+const WHITE = '#ffffff', GOLD = '#ffd700', SKY = '#87ceeb', DARK = '#193749';
+const GREEN = '#4caf50', GREEN_LIGHT = '#66bb6a', GREY = '#808080', LIGHT_GREY = '#c8c8c8';
+
+const canvas = document.getElementById('game');
+const pen = canvas.getContext('2d');
+
+let screen = 'cover';             // cover, characters, difficulty, countdown, playing or gameover
+let countdown = 0;
+let run = null;                   // everything about the game being played now
+let lastScore = 0;
+const held = new Set();           // keys being pressed
+let mouse = { x: -1, y: -1 };
+
+// --- Saving ---
+
+const SAVE_NAME = 'jumponblocks-save';
+let save = { best: 0, wallet: 0, owned: ['Smiley'], character: 'Smiley', difficulty: 'NORMAL' };
+try { save = { ...save, ...JSON.parse(localStorage.getItem(SAVE_NAME)) }; } catch { /* start fresh */ }
+
+function store() {
+  try { localStorage.setItem(SAVE_NAME, JSON.stringify(save)); } catch { /* the game still works without saving */ }
+}
+
+const difficulty = () => DIFFICULTIES.find(d => d.name === save.difficulty) || DIFFICULTIES[1];
+const character = () => CHARACTERS.find(c => c.name === save.character) || CHARACTERS[0];
+const money = amount => '$' + amount.toFixed(2);
+
+// --- Playing ---
+
+function newRun() {
+  const level = difficulty();
+  const startX = level.width / 2 - BLOCK_W / 2, startY = HEIGHT - 200;
+  run = {
+    level, score: 0, seconds: 0, spawnTimer: 0, blockSpeed: level.blockSpeed,
+    wasOnStart: true,
+    player: { x: startX + BLOCK_W / 2 - PLAYER_SIZE / 2, y: startY - PLAYER_SIZE, speedY: 0, onGround: true },
+    blocks: [{ x: startX, y: startY, speed: 0, start: true }],
+  };
+  // The first blocks: how far across the screen, and how far above the start.
+  const across = level.width - 2 * SPIKES - BLOCK_W;
+  for (const [far, up] of [[.05, 120], [.85, 80], [.45, 200], [.20, 290], [.70, 370], [.35, 460], [.90, 550]]) {
+    run.blocks.push({ x: SPIKES + far * across, y: startY - up, speed: run.blockSpeed });
+  }
+}
+
+function dropBlocks() {
+  const lane = (run.level.width - 2 * SPIKES - BLOCK_W) / run.level.blocks;
+  for (let i = 0; i < run.level.blocks; i++) {
+    run.blocks.push({ x: SPIKES + i * lane + Math.random() * lane, y: -BLOCK_H, speed: run.blockSpeed });
+  }
+}
+
+function landsOn(player, block) {
+  const bottom = player.y + PLAYER_SIZE;
+  if (player.x >= block.x + BLOCK_W || player.x + PLAYER_SIZE <= block.x) return false;
+  return player.speedY >= 0 && bottom >= block.y && bottom <= block.y + BLOCK_H + player.speedY;
+}
+
+function touchesSpikes(player) {
+  return player.x < SPIKES || player.x + PLAYER_SIZE > run.level.width - SPIKES ||
+         player.y < SPIKES || player.y + PLAYER_SIZE > HEIGHT - SPIKES;
+}
+
+const pressing = (...keys) => keys.some(key => held.has(key));
+
+// One step of the game. This runs 60 times a second.
+function step() {
+  const { player, level } = run;
+
+  if (pressing('ArrowRight', 'KeyD')) player.x += level.runSpeed;
+  else if (pressing('ArrowLeft', 'KeyA')) player.x -= level.runSpeed;
+  if (pressing('Space', 'ArrowUp', 'KeyW') && player.onGround) player.speedY = -JUMP_POWER;
+
+  player.speedY += GRAVITY;
+  player.y += player.speedY;
+
+  if (++run.spawnTimer >= level.wait) { dropBlocks(); run.spawnTimer = 0; }
+
+  for (const block of run.blocks) block.y += block.speed;
+  run.blocks = run.blocks.filter(block => block.y < HEIGHT + BLOCK_H);
+
+  player.onGround = false;
+  let onStart = false;
+  for (const block of run.blocks) {
+    if (!landsOn(player, block)) continue;
+    player.onGround = true;
+    player.speedY = block.speed;   // ride the block down
+    player.y = block.y - PLAYER_SIZE;
+    if (block.start) onStart = true;
+  }
+
+  // The first block goes away when you jump off it, or when time runs out.
+  if ((run.wasOnStart && !onStart) || run.seconds >= STARTING_BLOCK_TIME) {
+    run.blocks = run.blocks.filter(block => !block.start);
+  }
+  run.wasOnStart = onStart;
+
+  if (touchesSpikes(player)) return endRun();
+
+  run.seconds += 1 / 60;
+  run.score += level.points / 60;
+  run.blockSpeed = Math.min(level.blockSpeed + run.seconds * level.speedUp, level.topSpeed);
+}
+
+function endRun() {
+  lastScore = Math.floor(run.score);
+  save.best = Math.max(save.best, lastScore);
+  save.wallet += lastScore * MONEY_PER_POINT;
+  store();
+  screen = 'gameover';
+}
+
+function startCountdown() { countdown = COUNTDOWN; screen = 'countdown'; }
+
+function update() {
+  if (screen === 'countdown' && --countdown <= 0) { newRun(); screen = 'playing'; }
+  else if (screen === 'playing') step();
+}
+
+// --- Buttons ---
+// Each screen lists its buttons, so drawing and clicking always agree.
+
+function backButton() {
+  return { text: 'Back', x: 30, y: 30, w: 110, h: 50, click: () => { screen = 'cover'; } };
+}
+
+function buttons() {
+  const middle = difficulty().width / 2, right = difficulty().width;
+  if (screen === 'cover') return [
+    { text: 'All games', x: 30, y: 30, w: 170, h: 50, click: () => { location.href = '../index.html'; } },
+    { text: 'PLAY', x: middle - 100, y: 130, w: 200, h: 70, click: startCountdown },
+    { text: difficulty().name, x: middle - 110, y: 225, w: 220, h: 55, color: difficulty().color, click: () => { screen = 'difficulty'; } },
+    { text: 'Player', x: right - 160, y: HEIGHT - 120, w: 130, h: 45, click: () => { screen = 'characters'; } },
+  ];
+  if (screen === 'difficulty') return [backButton(), ...DIFFICULTIES.map((d, i) => (
+    { text: d.name, x: middle - 150, y: 150 + i * 140, w: 300, h: 60, color: d.color, level: d,
+      click: () => { save.difficulty = d.name; store(); screen = 'cover'; } }))];
+  if (screen === 'characters') return [backButton(), ...CHARACTERS.map((c, i) => (
+    { x: middle - 330 + (i % 3) * 220, y: 160 + Math.floor(i / 3) * 250, w: 205, h: 235, card: c, click: () => pickCharacter(c) }))];
+  if (screen === 'gameover') return [
+    { text: 'PLAY AGAIN', x: middle - 110, y: 420, w: 220, h: 60, click: startCountdown },
+    { text: 'MENU', x: middle - 110, y: 500, w: 220, h: 60, color: '#646464', click: () => { screen = 'cover'; } },
+  ];
+  return [];
+}
+
+function pickCharacter(c) {
+  if (!save.owned.includes(c.name)) {
+    if (!canBuy(c)) return;
+    save.wallet -= c.price;
+    save.owned.push(c.name);
+  }
+  save.character = c.name;
+  store();
+}
+
+// Ten 10-cent points can add up to 0.9999999, so allow a tiny gap.
+function canBuy(c) { return save.wallet + 0.001 >= c.price; }
+
+const inside = (b, p) => p.x >= b.x && p.x < b.x + b.w && p.y >= b.y && p.y < b.y + b.h;
+
+// --- Drawing ---
+
+function write(text, x, y, color, size = 2, align = 'center') {
+  pen.font = `${size * 11.6}px Menlo, Consolas, 'Courier New', monospace`;
+  pen.textAlign = align;
+  pen.textBaseline = 'middle';
+  pen.fillStyle = color;
+  pen.fillText(text, x, y + size * 6.5);
+}
+
+// Paint each character once as a tiny picture, then stretch it to any size.
+for (const c of CHARACTERS) {
+  c.image = document.createElement('canvas');
+  c.image.width = c.image.height = 15;
+  const tiny = c.image.getContext('2d');
+  c.picture.forEach((row, down) => [...row].forEach((letter, across) => {
+    if (!PIXELS[letter]) return;
+    tiny.fillStyle = PIXELS[letter];
+    tiny.fillRect(across, down, 1, 1);
+  }));
+}
+
+function drawCharacter(c, x, y, size) {
+  pen.imageSmoothingEnabled = false;   // keep the pixels chunky
+  pen.drawImage(c.image, x, y, size, size);
+}
+
+function drawButton(b) {
+  if (b.card) return drawCard(b);
+  pen.fillStyle = b.color || GREEN;
+  pen.fillRect(b.x, b.y, b.w, b.h);
+  if (inside(b, mouse)) { pen.fillStyle = '#ffffff30'; pen.fillRect(b.x, b.y, b.w, b.h); }
+  write(b.text, b.x + b.w / 2, b.y + b.h / 2 - 13, WHITE);
+}
+
+function drawCard(b) {
+  const c = b.card, middle = b.x + b.w / 2;
+  const picked = c === character(), owned = save.owned.includes(c.name);
+  pen.fillStyle = picked ? '#64c864' : owned ? '#505064' : '#3c3c50';
+  pen.fillRect(b.x, b.y, b.w, b.h);
+  pen.strokeStyle = picked ? GOLD : '#646478';
+  pen.lineWidth = 2;
+  pen.strokeRect(b.x, b.y, b.w, b.h);
+  drawCharacter(c, middle - 42, b.y + 20, 84);
+  write(c.name, middle, b.y + 125, WHITE);
+  if (picked) write('Selected', middle, b.y + 165, GOLD);
+  else if (owned) write('Owned', middle, b.y + 165, LIGHT_GREY);
+  else write(money(c.price), middle, b.y + 165, canBuy(c) ? GOLD : GREY);
+  if (!owned && canBuy(c)) write('Click to Buy', middle, b.y + 200, GOLD);
+}
+
+function drawSpikes(width) {
+  pen.fillStyle = '#c83232';
+  pen.fillRect(0, 0, width, SPIKES); pen.fillRect(0, HEIGHT - SPIKES, width, SPIKES);
+  pen.fillRect(0, 0, SPIKES, HEIGHT); pen.fillRect(width - SPIKES, 0, SPIKES, HEIGHT);
+  pen.fillStyle = '#961e1e';
+  for (let x = 0; x < width; x += 16) { pen.fillRect(x, 0, 8, SPIKES); pen.fillRect(x, HEIGHT - SPIKES, 8, SPIKES); }
+  for (let y = 0; y < HEIGHT; y += 16) { pen.fillRect(0, y, SPIKES, 8); pen.fillRect(width - SPIKES, y, SPIKES, 8); }
+}
+
+const SCREENS = {
+  cover(level, middle) {
+    write('Level 1', middle, 70, WHITE);
+    write(`${level.points} point${level.points === 1 ? '' : 's'} per second`, middle, 300, DARK);
+    drawCharacter(character(), middle - 90, HEIGHT / 2 - 30, 180);
+    write('Best: ' + money(save.best * MONEY_PER_POINT), 30, HEIGHT - 110, WHITE, 2, 'left');
+    write(money(save.wallet), middle, HEIGHT - 60, WHITE);
+  },
+  characters(level, middle) {
+    write('Select Character', middle, 60, WHITE, 3);
+    write('Wallet: ' + money(save.wallet), level.width - 30, 24, GOLD, 2, 'right');
+  },
+  difficulty(level, middle) {
+    write('Pick a Difficulty', middle, 60, WHITE, 3);
+    for (const b of buttons()) {
+      if (!b.level) continue;
+      if (b.level === level) {
+        pen.strokeStyle = GOLD; pen.lineWidth = 4;
+        pen.strokeRect(b.x - 7, b.y - 7, b.w + 14, b.h + 14);
+      }
+      write(`${b.level.points} pt/sec  -  ${b.level.says}`, middle, b.y + b.h + 12, DARK, 1.5);
+    }
+    write('Harder = faster blocks, but a wider screen to run around in', middle, HEIGHT - 60, DARK, 1.5);
+  },
+  countdown(level, middle) {
+    write(countdown > 135 ? '3' : countdown > 90 ? '2' : countdown > 45 ? '1' : 'Go!', middle, HEIGHT / 2 - 52, WHITE, 8);
+    write(`${level.name}  -  ${level.points} pt/sec`, middle, HEIGHT / 2 + 92, level.color);
+  },
+  playing(level, middle) {
+    pen.fillStyle = '#8b5a2b';
+    for (const block of run.blocks) pen.fillRect(block.x, block.y, BLOCK_W, BLOCK_H);
+    drawCharacter(character(), run.player.x, run.player.y, PLAYER_SIZE);
+    drawSpikes(level.width);
+    const score = Math.floor(run.score);
+    write(`${level.name}   ${score} pts   ${money(score * MONEY_PER_POINT)}`, middle, 35, GOLD);
+  },
+  gameover(level, middle) {
+    write('GAME OVER', middle, 150, WHITE);
+    write(`${level.name}  -  ${level.points} pt/sec`, middle, 220, level.color);
+    write('Score: ' + lastScore, middle, 280, WHITE);
+    write('Earned: ' + money(lastScore * MONEY_PER_POINT), middle, 330, GOLD);
+    write('Best: ' + money(save.best * MONEY_PER_POINT), middle, 375, LIGHT_GREY);
+  },
+};
+
+function draw() {
+  const level = difficulty();
+  // Fit the whole game in the window, and keep it sharp.
+  const fit = Math.min(innerWidth / level.width, innerHeight / HEIGHT);
+  const sharp = fit * (window.devicePixelRatio || 1);
+  const w = Math.round(level.width * sharp), h = Math.round(HEIGHT * sharp);
+  if (canvas.width !== w || canvas.height !== h) {
+    canvas.width = w; canvas.height = h;
+    canvas.style.width = level.width * fit + 'px';
+    canvas.style.height = HEIGHT * fit + 'px';
+  }
+  pen.setTransform(sharp, 0, 0, sharp, 0, 0);
+  pen.fillStyle = screen === 'countdown' || screen === 'gameover' ? '#000000' : SKY;
+  pen.fillRect(0, 0, level.width, HEIGHT);
+  SCREENS[screen](level, level.width / 2);
+  const all = buttons();
+  all.forEach(drawButton);
+  canvas.style.cursor = all.some(b => inside(b, mouse)) ? 'pointer' : 'default';
+}
+
+// --- Mouse and keys ---
+
+function pointAt(e) {
+  const box = canvas.getBoundingClientRect(), size = difficulty().width / box.width;
+  mouse = { x: (e.clientX - box.left) * size, y: (e.clientY - box.top) * size };
+}
+addEventListener('pointermove', pointAt);
+canvas.addEventListener('click', e => {
+  pointAt(e);
+  const hit = buttons().find(b => inside(b, mouse));
+  if (hit) hit.click();
+});
+
+const GAME_KEYS = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space', 'KeyA', 'KeyD', 'KeyW'];
+addEventListener('keydown', e => {
+  if (e.metaKey || e.ctrlKey || e.altKey || !GAME_KEYS.includes(e.code)) return;
+  held.add(e.code);
+  e.preventDefault();
+});
+addEventListener('keyup', e => held.delete(e.code));
+
+// The game pauses while you are looking at another window.
+let paused = false;
+addEventListener('blur', () => { paused = true; held.clear(); });
+addEventListener('focus', () => { paused = false; });
+
+// --- The clock: 60 steps a second, on any screen ---
+
+let before = performance.now(), owed = 0;
+function tick(now) {
+  owed = Math.min(owed + (now - before) * 60 / 1000, 5);
+  before = now;
+  while (owed >= 1) { owed--; if (!paused) update(); }
+  draw();
+  requestAnimationFrame(tick);
+}
+requestAnimationFrame(tick);
+</script>
+</body>
+</html>
